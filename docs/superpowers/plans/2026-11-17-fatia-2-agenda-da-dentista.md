@@ -235,7 +235,7 @@ export interface AppointmentConfirmed extends Base { via: 'DIRECT' | 'APPROVAL';
 export interface AppointmentCancelled extends Base { reason: 'PATIENT'|'DENTIST'|'BLOCK'|'APPROVAL_TIMEOUT';
   previousStatus: 'PENDING'|'CONFIRMED'; notifyPatient: boolean }
 export interface AppointmentRescheduled extends Base { from: {startAt; endAt}; to: {startAt; endAt}; notifyPatient: boolean }
-export interface AppointmentContactUpdated extends Base {}
+export type AppointmentContactUpdated = Base;   // eventos sem campo próprio são `type = Base` (regra no-empty-object-type do lint)
 // Base = { appointmentId; auditEventId; occurredAt (ISO UTC do Clock); actor }
 ```
 

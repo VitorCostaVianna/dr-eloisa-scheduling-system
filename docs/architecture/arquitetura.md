@@ -319,19 +319,21 @@ interface Base {
   occurredAt: string;       // ISO UTC, do Clock
   actor: 'PATIENT' | 'DENTIST' | 'SYSTEM';
 }
-export interface AppointmentRequested extends Base {}
+// Eventos sem campo próprio são `type X = Base` (e não `interface X extends Base {}`): a regra
+// @typescript-eslint/no-empty-object-type do lint recusa interface vazia.
+export type AppointmentRequested = Base;
 export interface AppointmentConfirmed extends Base { via: 'DIRECT' | 'APPROVAL'; notifyPatient: boolean }
-export interface AppointmentRejected  extends Base {}            // texto/sugestão lidos no envio
+export type AppointmentRejected  = Base;            // texto/sugestão lidos no envio
 export interface AppointmentCancelled extends Base {
   reason: 'PATIENT' | 'DENTIST' | 'BLOCK' | 'APPROVAL_TIMEOUT';  // T5b chega como SYSTEM + APPROVAL_TIMEOUT
   previousStatus: 'PENDING' | 'CONFIRMED';
   notifyPatient: boolean;                                        // false só em DENTIST com checkbox desmarcado
 }
-export interface AppointmentExpired extends Base {}
+export type AppointmentExpired = Base;
 export interface AppointmentRescheduled extends Base {
   from: { startAt: string; endAt: string }; to: { startAt: string; endAt: string }; notifyPatient: boolean;
 }
-export interface AppointmentContactUpdated extends Base {}
+export type AppointmentContactUpdated = Base;
 ```
 
 Regras:

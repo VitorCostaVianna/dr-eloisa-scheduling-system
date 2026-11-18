@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ApiErrorBody, ErrorCode } from '@sistema-agendamento/shared-types';
 import { DEFAULT_ERROR_MESSAGE, messageFor, readApiError } from './api-errors';
 
-// Camada W. Lista explícita dos códigos da fatia 1 (packages/shared-types/src/error-codes.ts).
+// Camada W. Lista explícita dos códigos das fatias 1 e 2 (packages/shared-types/src/error-codes.ts).
 // O Record garante em compilação que nenhum código novo fique sem linha aqui.
 const SLICE_1_CODES: Record<ErrorCode, true> = {
   VALIDATION_FAILED: true,
@@ -13,6 +13,14 @@ const SLICE_1_CODES: Record<ErrorCode, true> = {
   INVALID_DURATION: true,
   PROCEDURE_INACTIVE: true,
   NOT_A_HOLIDAY: true,
+  APPOINTMENT_OVERLAP: true,
+  INVALID_STATE: true,
+  BLOCK_AFFECTED_CHANGED: true,
+  IDEMPOTENCY_KEY_REUSED: true,
+  START_IN_PAST: true,
+  ALREADY_STARTED: true,
+  OUTCOME_TOO_EARLY: true,
+  INVALID_KEEP_IDS: true,
 };
 
 describe('[W] messageFor', () => {

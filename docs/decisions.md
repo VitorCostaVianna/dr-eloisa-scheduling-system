@@ -717,6 +717,10 @@ antes de instalar (guia §3.10). `ScheduleModule.forRoot()` só entra no `AppMod
 **Alternativas rejeitadas:** a linha 12.x (ESM-only, quebra em runtime); range com `^` sem
 pin (um update re-resolve para a 12.x, como alertado na ADR 017).
 
+**Versão conferida (2026-11-17, Tarefa 1 da fatia 2):** `@nestjs/event-emitter@3.1.0`, publicada em
+2026-04-27, `main` CJS (sem `type: module`), peers `@nestjs/common`/`core` `^10 || ^11`; import
+descartável OK. `@nestjs/schedule` não foi instalado (jobs são da fatia 3).
+
 **Consequências:** um update sem pin quebra o boot. Revisitar quando o `apps/api` migrar para
 ESM ou para o Nest 12.
 
@@ -1073,6 +1077,10 @@ Usado em `domain/phone.ts` e no validador `@IsBrPhone()` (arquitetura §2.6).
 
 **Alternativas rejeitadas:** outra versão (instalaria uma segunda cópia ao lado da do
 `class-validator`); validação própria por regex (não acompanha as regras de numeração).
+
+**Versão conferida (2026-11-17, Tarefa 1 da fatia 2):** `libphonenumber-js@1.13.11`, publicada em
+2026-08-14; `pnpm why` mostra a mesma 1.13.11 resolvida pelo `class-validator@0.15.1`; `exports.require`
+(`index.cjs`) presente; import descartável OK.
 
 **Consequências:** uma cópia só da biblioteca. Rever a versão a cada ~6 meses, porque os
 metadados de numeração envelhecem; ao atualizar, conferir a versão usada pelo
