@@ -79,3 +79,11 @@ export interface CalendarResponse {
   blocks: BlockDto[];
   appointments: CalendarAppointmentDto[];
 }
+
+/** O que a tela pode oferecer sobre um agendamento; mesma regra das guardas da API (RN-32, RN-35, RN-36, RN-38). */
+export type DentistAction =
+  | 'RESCHEDULE'
+  | 'CANCEL'
+  | 'EDIT_CONTACT'
+  | 'COMPLETE'
+  | 'NO_SHOW';

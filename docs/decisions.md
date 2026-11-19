@@ -1082,6 +1082,14 @@ Usado em `domain/phone.ts` e no validador `@IsBrPhone()` (arquitetura §2.6).
 2026-08-14; `pnpm why` mostra a mesma 1.13.11 resolvida pelo `class-validator@0.15.1`; `exports.require`
 (`index.cjs`) presente; import descartável OK.
 
+**Emenda (2026-11-18, revisão da Tarefa 2 da fatia 2, aprovada pelo usuário):** `domain/phone.ts`
+importa de `'libphonenumber-js/max'` (mesmo pacote e versão, sem dependência nova) e chama
+`parsePhoneNumberFromString(raw, { defaultCountry: 'BR', extract: false })`. Motivo: com os
+metadados padrão ("min"), `isValid()` confere só o padrão genérico do país e aceitava
+`(11) 8888-7777` (celular antigo sem o 9) e fixos começando com 1, gerando paciente duplicado
+(RN-15, CA-2.2); e sem `extract: false` a biblioteca tirava o número de dentro de texto solto
+("Ligue 11988887777 obrigado"). O `@IsBrPhone()` (arquitetura §2.6) deve chamar a mesma função.
+
 **Consequências:** uma cópia só da biblioteca. Rever a versão a cada ~6 meses, porque os
 metadados de numeração envelhecem; ao atualizar, conferir a versão usada pelo
 `class-validator`.
