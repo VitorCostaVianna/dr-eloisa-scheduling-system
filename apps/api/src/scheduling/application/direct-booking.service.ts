@@ -43,6 +43,7 @@ import {
   type PatientRecord,
 } from '../infra/patient.repository';
 import { ProcedureRepository } from '../infra/procedure.repository';
+import { toConflictDto } from './conflict-dto';
 
 // maxWait: espera por uma conexão do pool (igual ao pool_timeout=10 do DATABASE_URL).
 // timeout: cobre a espera pelo lock da agenda + o trabalho da transação (padrão do Prisma: 5 s).
@@ -290,13 +291,7 @@ export class DirectBookingService {
     );
     // RN-33: horário e nome, só para a dentista autenticada (exceção do CLAUDE.md §4.1).
     return new DomainError('APPOINTMENT_OVERLAP', {
-      conflicts: conflicts.map((c) => ({
-        id: c.id,
-        startAt: c.startAt.toISOString(),
-        endAt: c.endAt.toISOString(),
-        patientName: c.contactName,
-        status: c.status,
-      })),
+      conflicts: conflicts.map(toConflictDto),
     });
   }
 

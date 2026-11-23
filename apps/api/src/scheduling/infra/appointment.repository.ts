@@ -67,7 +67,11 @@ export interface TransitionInput {
   from: AppointmentStatus[];
   /** Guarda de tempo com o `now` da aplicação. */
   startAt?: { gt: Date } | { lte: Date };
-  data: Prisma.AppointmentUpdateManyMutationInput;
+  /** Nunca muda identidade, dono, origem nem chave de idempotência. */
+  data: Omit<
+    Prisma.AppointmentUncheckedUpdateManyInput,
+    'id' | 'professionalId' | 'patientId' | 'source' | 'idempotencyKey'
+  >;
   /** `fromStatus` é o status de `from` que casou no updateMany, não informado. */
   event: {
     type: AppointmentEventType;
@@ -147,6 +151,18 @@ export class AppointmentRepository {
       where: { id, professionalId },
       select: APPOINTMENT_SELECT,
     });
+  }
+
+  /**
+   * Lock de linha (`FOR UPDATE`) para serializar mudanças do mesmo agendamento sem lockSchedule
+   * (arquitetura §2.8). Deve vir antes da leitura que fornece o "antes" da guarda e do evento.
+   */
+  async lockById(
+    tx: Prisma.TransactionClient,
+    professionalId: string,
+    id: string,
+  ): Promise<void> {
+    await tx.$queryRaw`SELECT "id" FROM "Appointment" WHERE "id" = ${id} AND "professionalId" = ${professionalId} FOR UPDATE`;
   }
 
   async findByIdempotencyKey(

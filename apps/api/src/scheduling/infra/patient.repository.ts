@@ -23,6 +23,10 @@ export class PatientRepository {
     return db.patient.findUnique({ where: { phone }, select: PATIENT_SELECT });
   }
 
+  findById(db: Db, id: string): Promise<PatientRecord | null> {
+    return db.patient.findUnique({ where: { id }, select: PATIENT_SELECT });
+  }
+
   create(
     tx: Prisma.TransactionClient,
     p: { name: string; phone: string; email: string | null },

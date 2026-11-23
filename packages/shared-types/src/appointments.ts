@@ -21,6 +21,13 @@ export interface CreateAppointmentRequest {
   notifyPatient: boolean; // RN-37
 }
 
+export interface RescheduleAppointmentRequest {
+  startAt: string; // ISO com Z/offset
+  durationMinutes: number; // 15..480 (domínio, 422 INVALID_DURATION)
+  serviceId?: string | null; // omitido = mantém; null = sem procedimento; outro id = precisa estar ativo
+  notifyPatient: boolean; // RN-37
+}
+
 export interface PatientSummaryDto {
   id: string;
   name: string;

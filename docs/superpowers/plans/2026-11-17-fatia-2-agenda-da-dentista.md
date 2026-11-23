@@ -1328,6 +1328,11 @@ Revisar na revisão final da fatia (Tarefa 13); nenhum bloqueia:
 - **M3:** `replay` devolve o `AppointmentRecord` com `patientPhone` a mais (de `findByIdempotencyKey`);
   inofensivo hoje (presenter faz whitelist), risco latente de vazar telefone se alguém espalhar o record.
   Remover o campo no `replay` ou buscar o paciente por `patientId`.
+- **T5 (2026-11-23):** a remarcação trava a linha com `SELECT … FOR UPDATE` (`lockById`), sem `lockSchedule`;
+  o contrato original (findById fora da tx) foi trocado para garantir o encadeamento `from`/`to` na corrida.
+  Deadlock 40P01 na exclusion constraint (remarcação × marcação/remarcação sobrepostas) hoje vira 500:
+  registrado na arquitetura §2.8; reavaliar antes do go-live público. Ramo `ok:false` com `current` ainda
+  CONFIRMED em `reschedule-appointment.service.ts` (~149-156) sem teste (inalcançável com a linha travada).
 - **Dívida de fatia 1:** `lockSchedule` sem `timeout`/`maxWait` explícitos em `holiday-overrides.service.ts:59` e
   `schedule-config.service.ts:55` (arquitetura §2.8); sugerida constante única em `common/prisma/advisory-lock.ts`.
 

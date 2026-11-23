@@ -20,6 +20,7 @@ import { manualSlotWarnings } from '../domain/manual-slot-warnings';
 import { AppointmentRepository } from '../infra/appointment.repository';
 import { HolidayOverrideRepository } from '../infra/holiday-override.repository';
 import { ScheduleRepository } from '../infra/schedule.repository';
+import { toConflictDto } from './conflict-dto';
 
 @Injectable()
 export class AppointmentPreviewService {
@@ -91,13 +92,7 @@ export class AppointmentPreviewService {
             }
           : w,
       ),
-      conflicts: conflicts.map((c) => ({
-        id: c.id,
-        startAt: c.startAt.toISOString(),
-        endAt: c.endAt.toISOString(),
-        patientName: c.contactName,
-        status: c.status,
-      })),
+      conflicts: conflicts.map(toConflictDto),
     };
   }
 }
