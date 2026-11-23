@@ -16,6 +16,8 @@ import { ScheduleRepository } from './infra/schedule.repository';
 import { PublicProceduresController } from './http/public/public-procedures.controller';
 import { HolidayOverrideRepository } from './infra/holiday-override.repository';
 import { ProcedureRepository } from './infra/procedure.repository';
+import { AppointmentRepository } from './infra/appointment.repository';
+import { PatientRepository } from './infra/patient.repository';
 
 @Module({
   controllers: [
@@ -36,6 +38,8 @@ import { ProcedureRepository } from './infra/procedure.repository';
     HolidayOverrideRepository,
     HolidayOverridesService,
     AppointmentReadRepository,
+    AppointmentRepository,
+    PatientRepository,
     AvailabilityService,
     CalendarService,
   ],

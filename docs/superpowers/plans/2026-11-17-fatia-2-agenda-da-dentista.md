@@ -474,11 +474,17 @@ recordEvent(tx, e: NewAppointmentEvent): Promise<{ id: string }>;   // usado por
 //   cancelReason, closedAt, idempotencyKey }
 ```
 
-- `fromStatus` do evento: a transição lê o status de origem **antes** do `updateMany` só se
-  houver mais de um em `from`; com um só, é ele. O `AppointmentEvent` não leva nome,
-  telefone, e-mail, observação nem token (spec §6.7).
+- `fromStatus` do evento: com um só status em `from`, é ele. Com mais de um, a transição tenta
+  o `updateMany` **um status por vez**, na ordem de `from`, e o `fromStatus` é o que casou
+  (count 1); assim não há leitura prévia nem janela de corrida (sem `lockSchedule`). Se
+  nenhum casar, `count = 0` → relê. `insertConfirmedDirect` **não** grava evento: o caso de
+  uso da T2 chama `recordEvent` (type `CONFIRMED`, `fromStatus` null) na mesma transação.
+  O `AppointmentEvent` não leva nome, telefone, e-mail, observação nem token (spec §6.7).
 - `test/support/events.ts`: `captureEvents(app): { list(): { name: string; payload: unknown }[] }`
-  espiando `EventEmitter2.emitAsync` (`jest.spyOn`, chamando o original).
+  espiando `EventEmitter2.emitAsync` (`jest.spyOn`, chamando o original). Devolve também `restore()`; uma segunda
+  captura no mesmo app desfaz o spy da primeira.
+- `from` de `transition` deve vir na ordem do ciclo de vida (`[PENDING, CONFIRMED]`): a ordem
+  inversa pode dar `ok: false` com `current.status` dentro de `from` numa corrida (T4 em diante).
 
 **Testes de aceite (testador), `appointment-repository.int-spec.ts`,
 `describe('[RN-33] … / spec 5 transição condicional')`, sem tag `[CA]`:**

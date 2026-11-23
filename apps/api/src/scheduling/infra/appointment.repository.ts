@@ -1,0 +1,247 @@
+import { Injectable } from '@nestjs/common';
+import type {
+  AppointmentEventType,
+  AppointmentSource,
+  AppointmentStatus,
+  CancelReason,
+  CancelledBy,
+  Prisma,
+} from '@prisma/client';
+import type { PrismaService } from '../../prisma/prisma.service';
+import { NON_OCCUPYING_STATUSES } from '../domain/statuses';
+
+/** Leitura fora ou dentro da transação. */
+export type Db = Prisma.TransactionClient | PrismaService;
+
+export interface AppointmentRecord {
+  id: string;
+  professionalId: string;
+  patientId: string;
+  serviceId: string | null;
+  status: AppointmentStatus;
+  source: AppointmentSource;
+  startAt: Date;
+  endAt: Date;
+  contactName: string;
+  contactEmail: string | null;
+  notes: string | null;
+  cancellationToken: string | null;
+  confirmedAt: Date | null;
+  cancelledBy: CancelledBy | null;
+  cancelReason: CancelReason | null;
+  closedAt: Date | null;
+  idempotencyKey: string | null;
+}
+
+/** Para o 409 APPOINTMENT_OVERLAP e a prévia de bloqueio. */
+export interface ConflictRecord {
+  id: string;
+  startAt: Date;
+  endAt: Date;
+  contactName: string;
+  status: AppointmentStatus;
+}
+
+/** Sem nome, telefone, e-mail, observação nem token (spec 6.7). */
+export interface NewAppointmentEvent {
+  appointmentId: string;
+  type: AppointmentEventType;
+  actor: CancelledBy;
+  fromStatus?: AppointmentStatus | null;
+  toStatus: AppointmentStatus;
+  fromStartAt?: Date | null;
+  fromEndAt?: Date | null;
+  toStartAt?: Date | null;
+  toEndAt?: Date | null;
+}
+
+export interface TransitionInput {
+  professionalId: string;
+  id: string;
+  /**
+   * Status de origem aceitos. A ORDEM importa: informe na ordem do ciclo de vida
+   * (anterior primeiro, ex.: [PENDING, CONFIRMED]). O laço tenta um updateMany por
+   * status; na ordem inversa, uma transição concorrente PENDING→CONFIRMED pode fazer
+   * as duas tentativas falharem e devolver ok:false com current.status dentro de `from`.
+   */
+  from: AppointmentStatus[];
+  /** Guarda de tempo com o `now` da aplicação. */
+  startAt?: { gt: Date } | { lte: Date };
+  data: Prisma.AppointmentUpdateManyMutationInput;
+  /** `fromStatus` é o status de `from` que casou no updateMany, não informado. */
+  event: {
+    type: AppointmentEventType;
+    actor: CancelledBy;
+    toStatus: AppointmentStatus;
+    fromStartAt?: Date | null;
+    fromEndAt?: Date | null;
+    toStartAt?: Date | null;
+    toEndAt?: Date | null;
+  };
+}
+
+export type TransitionResult =
+  | { ok: true; auditEventId: string }
+  | { ok: false; current: AppointmentRecord | null };
+
+const APPOINTMENT_SELECT = {
+  id: true,
+  professionalId: true,
+  patientId: true,
+  serviceId: true,
+  status: true,
+  source: true,
+  startAt: true,
+  endAt: true,
+  contactName: true,
+  contactEmail: true,
+  notes: true,
+  cancellationToken: true,
+  confirmedAt: true,
+  cancelledBy: true,
+  cancelReason: true,
+  closedAt: true,
+  idempotencyKey: true,
+} satisfies Prisma.AppointmentSelect;
+
+@Injectable()
+export class AppointmentRepository {
+  /**
+   * CONFIRMED, source DENTIST, confirmedAt = now. Não captura erro: o caso de uso trata
+   * isOverlapViolation / isUniqueViolation(err, 'idempotencyKey') fora da tx.
+   */
+  insertConfirmedDirect(
+    tx: Prisma.TransactionClient,
+    a: {
+      professionalId: string;
+      patientId: string;
+      serviceId: string | null;
+      startAt: Date;
+      endAt: Date;
+      contactName: string;
+      contactEmail: string | null;
+      notes: string | null;
+      cancellationToken: string | null;
+      idempotencyKey: string;
+      now: Date;
+    },
+  ): Promise<AppointmentRecord> {
+    const { now, ...fields } = a;
+    return tx.appointment.create({
+      data: {
+        ...fields,
+        status: 'CONFIRMED',
+        source: 'DENTIST',
+        confirmedAt: now,
+      },
+      select: APPOINTMENT_SELECT,
+    });
+  }
+
+  findById(
+    db: Db,
+    professionalId: string,
+    id: string,
+  ): Promise<AppointmentRecord | null> {
+    return db.appointment.findFirst({
+      where: { id, professionalId },
+      select: APPOINTMENT_SELECT,
+    });
+  }
+
+  async findByIdempotencyKey(
+    db: Db,
+    professionalId: string,
+    key: string,
+  ): Promise<(AppointmentRecord & { patientPhone: string }) | null> {
+    const row = await db.appointment.findFirst({
+      where: { professionalId, idempotencyKey: key },
+      select: { ...APPOINTMENT_SELECT, patient: { select: { phone: true } } },
+    });
+    if (!row) return null;
+    const { patient, ...record } = row;
+    return { ...record, patientPhone: patient.phone };
+  }
+
+  /** Semiaberto [from, to): quem termina em `from` ou começa em `to` não ocupa a janela. */
+  findOccupyingIn(
+    db: Db,
+    professionalId: string,
+    from: Date,
+    to: Date,
+    excludeId?: string,
+  ): Promise<ConflictRecord[]> {
+    return db.appointment.findMany({
+      where: {
+        professionalId,
+        status: { notIn: [...NON_OCCUPYING_STATUSES] },
+        startAt: { lt: to },
+        endAt: { gt: from },
+        ...(excludeId ? { id: { not: excludeId } } : {}),
+      },
+      select: {
+        id: true,
+        startAt: true,
+        endAt: true,
+        contactName: true,
+        status: true,
+      },
+      orderBy: { startAt: 'asc' },
+    });
+  }
+
+  /** updateMany condicional + AppointmentEvent na mesma tx; count 0 → relê o estado atual. */
+  async transition(
+    tx: Prisma.TransactionClient,
+    t: TransitionInput,
+  ): Promise<TransitionResult> {
+    // Um status por vez, na ordem de `from`: o que casou é o fromStatus do evento, sem
+    // leitura prévia que pudesse ficar velha numa corrida.
+    for (const fromStatus of t.from) {
+      const { count } = await tx.appointment.updateMany({
+        where: {
+          id: t.id,
+          professionalId: t.professionalId,
+          status: fromStatus,
+          ...(t.startAt ? { startAt: t.startAt } : {}),
+        },
+        data: t.data,
+      });
+      if (count === 1) {
+        const { id } = await this.recordEvent(tx, {
+          appointmentId: t.id,
+          ...t.event,
+          fromStatus,
+        });
+        return { ok: true, auditEventId: id };
+      }
+    }
+    const current = await this.findById(tx, t.professionalId, t.id);
+    return { ok: false, current };
+  }
+
+  /**
+   * Usado por T2 (sem updateMany). Não confere se appointmentId pertence ao
+   * professionalId: isso é garantia de quem chama (só recebe id recém-criado ou
+   * transicionado na mesma tx).
+   */
+  async recordEvent(
+    tx: Prisma.TransactionClient,
+    e: NewAppointmentEvent,
+  ): Promise<{ id: string }> {
+    return tx.appointmentEvent.create({
+      data: {
+        appointmentId: e.appointmentId,
+        type: e.type,
+        actor: e.actor,
+        fromStatus: e.fromStatus ?? null,
+        toStatus: e.toStatus,
+        fromStartAt: e.fromStartAt ?? null,
+        fromEndAt: e.fromEndAt ?? null,
+        toStartAt: e.toStartAt ?? null,
+        toEndAt: e.toEndAt ?? null,
+      },
+      select: { id: true },
+    });
+  }
+}
