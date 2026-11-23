@@ -568,11 +568,15 @@ export interface AppointmentPreviewResponse { startAt: string; endAt: string; wa
 export interface PatientLookupResponse { patient: { id: string; name: string; phone: string; email: string | null } | null }
 
 // application/direct-booking.service.ts
-create(professionalId: string, req: CreateAppointmentRequest): Promise<AppointmentDto>;
+create(professionalId: string, req: CreateAppointmentRequest): Promise<AppointmentView>;
+//  AppointmentView = { appointment, patient, procedureName, now }: o caso de uso NÃO importa http/ (arquitetura §2,
+//  tabela de camadas); o controller chama toAppointmentDto(view). Padrão das Tarefas 5-7 (arbitrado 2026-11-23).
 //  1 normaliza (phone → normalizeBrPhone, null → VALIDATION_FAILED {fields:['phone']}; nome, e-mail, notes)
 //  2 resolve duração (serviceId ativo? senão PROCEDURE_INACTIVE) → validateManualDuration
-//  3 now = clock.now(); assertNewStartNotInPast(startAt, now)
-//  4 busca pela chave (fora da tx): igual → devolve o existente (sem evento); diferente → IDEMPOTENCY_KEY_REUSED
+//  3 now = clock.now()
+//  4 busca pela chave (fora da tx), ANTES das checagens de passado/procedimento (RN-17: repetição com o mesmo
+//    conteúdo devolve o mesmo agendamento, mesmo depois do início): igual → devolve o existente (sem evento);
+//    diferente → IDEMPOTENCY_KEY_REUSED; inexistente → assertNewStartNotInPast(startAt, now) e procedimento ativo
 //  5 $transaction({timeout, maxWait}): lockSchedule → repete o passo 4 → patient (findByPhone ?? create)
 //    → token = email ? generateCancellationToken() : null → insertConfirmedDirect → recordEvent(CONFIRMED, DENTIST,
 //    fromStatus null, toStartAt/toEndAt)
@@ -597,7 +601,7 @@ lookup(phoneRaw: string): Promise<PatientLookupResponse>;   // inválido → VAL
   telefone na URL (log do `pino-http`, histórico, `Referer`; proibido pelo CLAUDE.md §4.1). A
   Tarefa 13 corrige a arquitetura §5.
 - DTO: `@IsUUID('4') idempotencyKey`; `@IsIsoInstant startAt`; `@IsOptional @IsUUID serviceId`;
-  `@IsOptional @IsInt durationMinutes` (a regra 15/480 é do domínio → 422, não 400);
+  `@IsOptional @IsNumber({allowNaN:false,allowInfinity:false}) durationMinutes` (**não** `@IsInt`: a regra 15/480 e a inteireza são do domínio → 422 `INVALID_DURATION`, Foco item 1; arbitrado em 2026-11-23);
   `@Length(NAME_MIN, NAME_MAX) @NoControlChars name` (após trim: o caso de uso revalida);
   `@IsBrPhone phone`; `@IsOptional @IsEmail @MaxLength(EMAIL_MAX) @NoControlChars email`;
   `@IsOptional @MaxLength(NOTES_MAX) notes` com controle recusado (Decisão 3 sobre
@@ -1312,16 +1316,28 @@ perdedor no mesmo trabalho.
    confirmar") e o CA-2.15 é só P na tabela; o plano acrescenta W/P (ver Cobertura). Não é
    conflito de regra; a Tarefa 13 atualiza a tabela.
 
+## Itens menores parkeados (revisão da Tarefa 4, 2026-11-23)
+
+Revisar na revisão final da fatia (Tarefa 13); nenhum bloqueia:
+
+- **M1:** `direct-booking.service.ts` (~105-108, 268-269): repetição idempotente com procedimento
+  inativo/apagado e sem `durationMinutes` trata `endAt` como curinga na comparação de "mesmo conteúdo";
+  poderia usar a duração padrão do procedimento inativo. Falta teste desse caminho.
+- **M2:** duração padrão do procedimento editada entre a tentativa e o retry (sem duração) → 422;
+  coberto pela limitação aceita da arquitetura §2.7 item 5.
+- **M3:** `replay` devolve o `AppointmentRecord` com `patientPhone` a mais (de `findByIdempotencyKey`);
+  inofensivo hoje (presenter faz whitelist), risco latente de vazar telefone se alguém espalhar o record.
+  Remover o campo no `replay` ou buscar o paciente por `patientId`.
+- **Dívida de fatia 1:** `lockSchedule` sem `timeout`/`maxWait` explícitos em `holiday-overrides.service.ts:59` e
+  `schedule-config.service.ts:55` (arquitetura §2.8); sugerida constante única em `common/prisma/advisory-lock.ts`.
+
 ## Decisões do usuário (2026-11-17)
 
 1. **Ação sem mudança** (remarcar com os mesmos valores; editar contato igual): 200 com o
    agendamento como está, sem `AppointmentEvent` e sem evento. (Tarefas 5 e 6.)
 2. **Início exatamente "agora"** conta como passado (`startAt ≤ agora` → `START_IN_PAST`).
    (Tarefa 2.)
-3. **Observação (`notes`) aceita quebra de linha** (`
-
-` normalizado para `
-`); recusa os
+3. **Observação (`notes`) aceita quebra de linha** (CRLF normalizado para LF); recusa os
    demais caracteres de controle. Nome e e-mail recusam todos. (Tarefas 4 e 6.)
 4. **Marcação direta com procedimento aceita duração diferente da dele** (passos de 15,
    ≤ 480). (Tarefa 4.)

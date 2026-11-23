@@ -1,0 +1,64 @@
+import { toAppointmentDto } from './appointment.presenter';
+import type { AppointmentRecord } from '../../infra/appointment.repository';
+
+const appointment: AppointmentRecord = {
+  id: 'a1',
+  professionalId: 'p1',
+  patientId: 'pt1',
+  serviceId: null,
+  status: 'CONFIRMED',
+  source: 'DENTIST',
+  startAt: new Date('2026-11-09T13:00:00Z'),
+  endAt: new Date('2026-11-09T13:30:00Z'),
+  contactName: 'Maria Nova',
+  contactEmail: null,
+  notes: null,
+  cancellationToken: 'segredo-do-token',
+  confirmedAt: new Date('2026-11-09T11:00:00Z'),
+  cancelledBy: null,
+  cancelReason: null,
+  closedAt: null,
+  idempotencyKey: 'k',
+};
+const patient = {
+  id: 'pt1',
+  name: 'Maria Antiga',
+  phone: '+5511988887777',
+  email: null,
+};
+
+describe('toAppointmentDto', () => {
+  it('nunca expõe cancellationToken nem idempotencyKey', () => {
+    const dto = toAppointmentDto(
+      appointment,
+      patient,
+      null,
+      new Date('2026-11-09T11:00:00Z'),
+    );
+    expect(JSON.stringify(dto)).not.toContain('segredo-do-token');
+    expect(dto).not.toHaveProperty('cancellationToken');
+    expect(dto).not.toHaveProperty('idempotencyKey');
+  });
+
+  it('allowedActions depende de "agora" e patientDiffers sinaliza o nome', () => {
+    const before = toAppointmentDto(
+      appointment,
+      patient,
+      null,
+      new Date('2026-11-09T11:00:00Z'),
+    );
+    expect(before.allowedActions).toEqual([
+      'RESCHEDULE',
+      'CANCEL',
+      'EDIT_CONTACT',
+    ]);
+    expect(before.patientDiffers).toEqual({ name: true, email: false });
+    const after = toAppointmentDto(
+      appointment,
+      patient,
+      null,
+      new Date('2026-11-09T13:00:00Z'),
+    );
+    expect(after.allowedActions).toEqual(['COMPLETE', 'NO_SHOW']);
+  });
+});

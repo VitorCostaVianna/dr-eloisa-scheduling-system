@@ -967,7 +967,7 @@ A spec (7) fixa só **quais** rotas são públicas. Mutações exigem JSON (spec
 | 1 | `GET /holidays?year` · `POST /holiday-overrides { date }` · `DELETE /holiday-overrides/:date` | Feriados com estado; desbloquear (idempotente: repetido devolve a mesma linha, CA-1.25); desfazer | RN-08, RN-46 |
 | 1 | `GET /calendar?from&to` | Faixas, feriados, desbloqueios, bloqueios; agendamentos ocupantes já na fatia 1, leitura mínima (`AppointmentReadRepository`: `onHoliday`, `outsideWorkingHours`, `procedureName`; CA-1.19, CA-1.26); divergência e ações a partir da fatia 2 | CA-1.8, CA-1.23, CA-1.26, CA-2.15 |
 | 2 | `POST /blocks/preview` · `POST /blocks` com `{ affectedIds, keepIds }` | Prévia e confirmação | RN-43 |
-| 2 | `GET /patients/lookup?phone=` | Paciente pelo telefone normalizado | RN-15, CA-2.2 |
+| 2 | `POST /patients/lookup` `{ phone }` | Paciente pelo telefone normalizado; `POST` e não `GET` porque o telefone é dado pessoal e não pode ir na URL (log de acesso, histórico, `Referer`; CLAUDE.md §4.1) | RN-15, CA-2.2 |
 | 2 | `POST /appointments/preview` | `{ startAt, durationMinutes, excludeAppointmentId? }` → `{ warnings[], conflicts[] }` | RN-33, RN-34 |
 | 2 | `POST /appointments` | T2 com `idempotencyKey` | RN-17, RN-30, RN-37 |
 | 2 | `PATCH /appointments/:id/schedule` | T9 `{ startAt, durationMinutes, serviceId?, notifyPatient }` | RN-31, RN-35 |

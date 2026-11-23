@@ -47,6 +47,8 @@ describe('[Segurança] nega por padrão (spec 10.1)', () => {
   const KNOWN_AUTHENTICATED_ROUTES = [
     'POST /auth/logout',
     'GET /auth/me',
+    'POST /appointments',
+    'POST /appointments/preview',
     'GET /blocks',
     'POST /blocks',
     'DELETE /blocks/:id',
@@ -57,6 +59,7 @@ describe('[Segurança] nega por padrão (spec 10.1)', () => {
     'GET /procedures',
     'POST /procedures',
     'PATCH /procedures/:id',
+    'POST /patients/lookup',
     'GET /working-hours',
   ];
 

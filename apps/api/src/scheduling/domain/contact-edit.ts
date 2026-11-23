@@ -12,7 +12,8 @@ export function normalizeEmail(raw: string | null | undefined): string | null {
 }
 
 export function normalizeNotes(raw: string | null | undefined): string | null {
-  const notes = raw?.trim();
+  // Quebra de linha é válida em notes; CRLF vira LF para o texto ser o mesmo em qualquer cliente.
+  const notes = raw?.replace(/\r\n?/g, '\n').trim();
   return notes ? notes : null;
 }
 

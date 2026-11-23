@@ -44,6 +44,12 @@ describe('[RN-11] normalização de nome e observação', () => {
     expect(normalizeName('  Maria Souza  ')).toBe('Maria Souza');
   });
 
+  it('normalizeNotes converte CRLF e CR isolado em LF (Decisão 3)', () => {
+    expect(normalizeNotes('linha 1\r\nlinha 2\rlinha 3\nlinha 4')).toBe(
+      'linha 1\nlinha 2\nlinha 3\nlinha 4',
+    );
+  });
+
   it('normalizeNotes apara; vazio vira null', () => {
     expect(normalizeNotes('  traz exames  ')).toBe('traz exames');
     expect(normalizeNotes('')).toBeNull();

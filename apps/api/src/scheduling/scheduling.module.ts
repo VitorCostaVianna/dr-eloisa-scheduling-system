@@ -18,6 +18,11 @@ import { HolidayOverrideRepository } from './infra/holiday-override.repository';
 import { ProcedureRepository } from './infra/procedure.repository';
 import { AppointmentRepository } from './infra/appointment.repository';
 import { PatientRepository } from './infra/patient.repository';
+import { DirectBookingService } from './application/direct-booking.service';
+import { AppointmentPreviewService } from './application/appointment-preview.service';
+import { PatientLookupService } from './application/patient-lookup.service';
+import { AppointmentsController } from './http/dentist/appointments.controller';
+import { PatientsController } from './http/dentist/patients.controller';
 
 @Module({
   controllers: [
@@ -28,6 +33,8 @@ import { PatientRepository } from './infra/patient.repository';
     HolidaysController,
     PublicAvailabilityController,
     CalendarController,
+    AppointmentsController,
+    PatientsController,
   ],
   providers: [
     ProfessionalContextService,
@@ -42,6 +49,9 @@ import { PatientRepository } from './infra/patient.repository';
     PatientRepository,
     AvailabilityService,
     CalendarService,
+    DirectBookingService,
+    AppointmentPreviewService,
+    PatientLookupService,
   ],
   exports: [ProfessionalContextService],
 })
