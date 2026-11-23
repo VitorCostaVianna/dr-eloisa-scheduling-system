@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   Param,
   ParseUUIDPipe,
@@ -21,6 +22,10 @@ import { EditAppointmentContactService } from '../../application/edit-appointmen
 import { EditContactDto } from '../dto/edit-contact.dto';
 import { RescheduleAppointmentService } from '../../application/reschedule-appointment.service';
 import { RescheduleAppointmentDto } from '../dto/reschedule-appointment.dto';
+import { CancelAppointmentService } from '../../application/cancel-appointment.service';
+import { MarkAppointmentOutcomeService } from '../../application/mark-appointment-outcome.service';
+import { AppointmentDetailService } from '../../application/appointment-detail.service';
+import { CancelAppointmentDto } from '../dto/cancel-appointment.dto';
 import { AppointmentPreviewDto } from '../dto/appointment-preview.dto';
 import { CreateAppointmentDto } from '../dto/create-appointment.dto';
 import { toAppointmentDto } from '../presenters/appointment.presenter';
@@ -31,6 +36,9 @@ export class AppointmentsController {
     private readonly booking: DirectBookingService,
     private readonly rescheduling: RescheduleAppointmentService,
     private readonly contactEditing: EditAppointmentContactService,
+    private readonly cancelling: CancelAppointmentService,
+    private readonly outcomes: MarkAppointmentOutcomeService,
+    private readonly details: AppointmentDetailService,
     private readonly previews: AppointmentPreviewService,
     private readonly context: ProfessionalContextService,
   ) {}
@@ -113,5 +121,90 @@ export class AppointmentsController {
       view.procedureName,
       view.now,
     );
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(200)
+  async cancel(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CancelAppointmentDto,
+  ): Promise<AppointmentDto> {
+    const view = await this.cancelling.cancel(
+      await this.context.forUser(req.user!.sub),
+      id,
+      dto,
+    );
+    return toAppointmentDto(
+      view.appointment,
+      view.patient,
+      view.procedureName,
+      view.now,
+    );
+  }
+
+  @Post(':id/complete')
+  @HttpCode(200)
+  async complete(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: Record<string, unknown>,
+  ): Promise<AppointmentDto> {
+    assertEmptyBody(body);
+    const view = await this.outcomes.complete(
+      await this.context.forUser(req.user!.sub),
+      id,
+    );
+    return toAppointmentDto(
+      view.appointment,
+      view.patient,
+      view.procedureName,
+      view.now,
+    );
+  }
+
+  @Post(':id/no-show')
+  @HttpCode(200)
+  async noShow(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: Record<string, unknown>,
+  ): Promise<AppointmentDto> {
+    assertEmptyBody(body);
+    const view = await this.outcomes.noShow(
+      await this.context.forUser(req.user!.sub),
+      id,
+    );
+    return toAppointmentDto(
+      view.appointment,
+      view.patient,
+      view.procedureName,
+      view.now,
+    );
+  }
+
+  @Get(':id')
+  async detail(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<AppointmentDto> {
+    const view = await this.details.detail(
+      await this.context.forUser(req.user!.sub),
+      id,
+    );
+    return toAppointmentDto(
+      view.appointment,
+      view.patient,
+      view.procedureName,
+      view.now,
+    );
+  }
+}
+
+// Corpo vazio por contrato: `Record` não passa pelo ValidationPipe (sem metadata de DTO),
+// então o "recuse campos extras" (professionalId/status) é checado aqui.
+function assertEmptyBody(body: Record<string, unknown> | undefined): void {
+  if (body && Object.keys(body).length > 0) {
+    throw new DomainError('VALIDATION_FAILED', { fields: Object.keys(body) });
   }
 }

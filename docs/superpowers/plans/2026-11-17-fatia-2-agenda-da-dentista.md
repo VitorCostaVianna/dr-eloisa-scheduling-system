@@ -826,15 +826,15 @@ divergência no detalhe), RN-32, RN-36, RN-37.
 
 ```ts
 export interface CancelAppointmentRequest { notifyPatient: boolean }
-cancel(professionalId, id, req): Promise<AppointmentDto>;
+cancel(professionalId, id, req): Promise<AppointmentView>;   // todos os casos de uso desta tarefa devolvem AppointmentView; o controller aplica toAppointmentDto (não mexe em cancellationToken)
 //  transition({ from: ['CONFIRMED'], startAt: { gt: now }, data: { status: CANCELLED, cancelledBy: DENTIST,
 //    cancelReason: DENTIST, cancelledAt: now, closedAt: now }, event: { type: CANCELLED, actor: DENTIST, toStatus: CANCELLED } })
 //  ok: false → assertCanDentistCancel(current) ; depois do commit emitAsync(Cancelled, { reason: 'DENTIST',
 //    previousStatus: 'CONFIRMED', notifyPatient: req.notifyPatient && !!a.contactEmail })
-complete(professionalId, id): Promise<AppointmentDto>;   // from CONFIRMED, startAt: { lte: now } → COMPLETED
-noShow(professionalId, id): Promise<AppointmentDto>;     // idem → NO_SHOW. Nenhum emit (T12). closedAt NÃO é preenchido (não é expurgável)
+complete(professionalId, id): Promise<AppointmentView>;   // from CONFIRMED, startAt: { lte: now } → COMPLETED
+noShow(professionalId, id): Promise<AppointmentView>;     // idem → NO_SHOW. Nenhum emit (T12). closedAt NÃO é preenchido (não é expurgável)
 //  ok: false → assertCanMarkOutcome(current) → OUTCOME_TOO_EARLY / INVALID_STATE
-detail(professionalId, id): Promise<AppointmentDto>;     // qualquer status; de outra profissional ou inexistente → NOT_FOUND
+detail(professionalId, id): Promise<AppointmentView>;     // qualquer status; de outra profissional ou inexistente → NOT_FOUND
 //  patientDiffers = patientDiffers(contact, patient) da Tarefa 2 (Decisão 6: sem acento/caixa/espaços extras; e-mail nulo no agendamento não diverge)
 ```
 
@@ -1336,6 +1336,14 @@ Revisar na revisão final da fatia (Tarefa 13); nenhum bloqueia:
 - **T6 (2026-11-23):** editar contato de `PENDING` (spec T13/RN-38) e o 409 `APPROVAL_EXPIRED` depois do prazo ou do
   início (RN-26) ficam para a fatia 3, onde `PENDING` e o prazo passam a existir; nesta fatia a edição só aceita
   `CONFIRMED` (`PENDING` → `INVALID_STATE`). Lá: `allowedDentistActions` oferece `EDIT_CONTACT` para `PENDING`.
+- **T7 (2026-11-23):**
+  - `AppointmentEvent.createdAt` tem `DEFAULT CURRENT_TIMESTAMP` (início da tx no Postgres): em corrida cancelar ×
+    remarcar a trilha pode sair fora de ordem por `createdAt`; decidir migração (`clock_timestamp()` ou sequência)
+    antes de qualquer tela/consulta que ordene a trilha (verificar se o Prisma já preenche `now()` no cliente).
+  - Fatia 4: listeners de `appointment.cancelled`/`rescheduled` devem reler o status atual, não confiar na ordem de chegada.
+  - DRY: bloco "findById → patient → procedure → NOT_FOUND" repetido em cancel/outcome/detail (extrair `loadView`);
+    `toAppointmentDto(view)` encurtaria o controller. Opcional: `EmptyBodyDto` no lugar de `assertEmptyBody`.
+  - Teste: falta afirmar que cancelar MANTÉM o `cancellationToken` (cenário com e-mail e token).
 - **Dívida de fatia 1:** `lockSchedule` sem `timeout`/`maxWait` explícitos em `holiday-overrides.service.ts:59` e
   `schedule-config.service.ts:55` (arquitetura §2.8); sugerida constante única em `common/prisma/advisory-lock.ts`.
 

@@ -23,6 +23,9 @@ import { AppointmentPreviewService } from './application/appointment-preview.ser
 import { PatientLookupService } from './application/patient-lookup.service';
 import { RescheduleAppointmentService } from './application/reschedule-appointment.service';
 import { EditAppointmentContactService } from './application/edit-appointment-contact.service';
+import { CancelAppointmentService } from './application/cancel-appointment.service';
+import { MarkAppointmentOutcomeService } from './application/mark-appointment-outcome.service';
+import { AppointmentDetailService } from './application/appointment-detail.service';
 import { AppointmentsController } from './http/dentist/appointments.controller';
 import { PatientsController } from './http/dentist/patients.controller';
 
@@ -56,6 +59,9 @@ import { PatientsController } from './http/dentist/patients.controller';
     PatientLookupService,
     RescheduleAppointmentService,
     EditAppointmentContactService,
+    CancelAppointmentService,
+    MarkAppointmentOutcomeService,
+    AppointmentDetailService,
   ],
   exports: [ProfessionalContextService],
 })
