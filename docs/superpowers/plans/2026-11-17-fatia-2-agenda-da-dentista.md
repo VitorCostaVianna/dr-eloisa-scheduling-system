@@ -758,11 +758,11 @@ export interface EditContactRequest {
   contactEmail?: string | null;    // null ou '' = remover
   notes?: string | null;
 }   // sem phone: forbidNonWhitelisted → 400. Corpo sem nenhum dos três → 400 VALIDATION_FAILED.
-editContact(professionalId, id, req): Promise<AppointmentDto>;
+editContact(professionalId, id, req): Promise<AppointmentView>;   // o controller aplica toAppointmentDto
 //  now; a = findById ?? NOT_FOUND; assertCanEditContact(a, now)
 //  normaliza; nada mudou → devolve como está, sem evento (Decisão 1)
 //  effect = tokenEffect(a.contactEmail, novoEmail): GENERATE/ROTATE → generateCancellationToken(); CLEAR → null; KEEP → não toca
-//  $transaction (sem lock): transition({ from: ['CONFIRMED'], startAt: { gt: now },
+//  $transaction (lock de linha `lockById` antes do findById, sem lockSchedule; evita atualização perdida e token incoerente, RN-52): transition({ from: ['CONFIRMED'] /* PENDING só na fatia 3, com a guarda de prazo (RN-26) */, startAt: { gt: now },
 //    data: { contactName, contactEmail, notes, cancellationToken? },
 //    event: { type: CONTACT_UPDATED, actor: DENTIST, toStatus: CONFIRMED } })   // sem valores no evento
 //  ok: false → reaplica assertCanEditContact (INVALID_STATE / ALREADY_STARTED)
@@ -1333,6 +1333,9 @@ Revisar na revisão final da fatia (Tarefa 13); nenhum bloqueia:
   Deadlock 40P01 na exclusion constraint (remarcação × marcação/remarcação sobrepostas) hoje vira 500:
   registrado na arquitetura §2.8; reavaliar antes do go-live público. Ramo `ok:false` com `current` ainda
   CONFIRMED em `reschedule-appointment.service.ts` (~149-156) sem teste (inalcançável com a linha travada).
+- **T6 (2026-11-23):** editar contato de `PENDING` (spec T13/RN-38) e o 409 `APPROVAL_EXPIRED` depois do prazo ou do
+  início (RN-26) ficam para a fatia 3, onde `PENDING` e o prazo passam a existir; nesta fatia a edição só aceita
+  `CONFIRMED` (`PENDING` → `INVALID_STATE`). Lá: `allowedDentistActions` oferece `EDIT_CONTACT` para `PENDING`.
 - **Dívida de fatia 1:** `lockSchedule` sem `timeout`/`maxWait` explícitos em `holiday-overrides.service.ts:59` e
   `schedule-config.service.ts:55` (arquitetura §2.8); sugerida constante única em `common/prisma/advisory-lock.ts`.
 

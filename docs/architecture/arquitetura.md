@@ -454,7 +454,8 @@ Vale para `POST /public/appointments` e `POST /appointments` (marcação direta)
 
 Detalhes:
 
-- Remarcar, aprovar, recusar, cancelar e editar contato **não** pegam o lock: não leem
+- Remarcar, aprovar, recusar, cancelar e editar contato **não** pegam o `lockSchedule`
+  (remarcar e editar contato usam lock de linha `FOR UPDATE`, `lockById`): não leem
   bloqueio/feriado (encaixe, RN-34) e não apagam nem criam `Patient`. Criar desbloqueio
   também não pega, porque só abre horário.
 - Nenhum I/O externo dentro da transação: o captcha é verificado antes.
@@ -478,8 +479,9 @@ Detalhes:
   5. cancela os não mantidos com `updateMany` condicional (T7) e grava os
      `AppointmentEvent`;
   6. commit, depois emite os `appointment.cancelled`.
-- **Edição de contato (T13):** `updateMany({ where: { id, status: { in: ['PENDING','CONFIRMED'] }, startAt: { gt: now } }, data: { contactName, contactEmail, notes, cancellationToken } })`,
-  com o token calculado por `tokenEffect`: `GENERATE`/`ROTATE` geram um novo, `CLEAR` grava
+- **Edição de contato (T13):** `updateMany({ where: { id, status: 'CONFIRMED', startAt: { gt: now } }, data: { contactName, contactEmail, notes, cancellationToken } })`
+  depois de `lockById` (lock de linha `FOR UPDATE`, RN-52). Nesta fatia `status` é só
+  `CONFIRMED`; `PENDING`/`APPROVAL_EXPIRED` chegam na fatia 3 (guarda de prazo RN-26). Token calculado por `tokenEffect`: `GENERATE`/`ROTATE` geram um novo, `CLEAR` grava
   `null`.
 - **Expurgo (T14)** em uma transação:
   1. `lockSchedule`;

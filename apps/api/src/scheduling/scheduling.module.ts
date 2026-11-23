@@ -22,6 +22,7 @@ import { DirectBookingService } from './application/direct-booking.service';
 import { AppointmentPreviewService } from './application/appointment-preview.service';
 import { PatientLookupService } from './application/patient-lookup.service';
 import { RescheduleAppointmentService } from './application/reschedule-appointment.service';
+import { EditAppointmentContactService } from './application/edit-appointment-contact.service';
 import { AppointmentsController } from './http/dentist/appointments.controller';
 import { PatientsController } from './http/dentist/patients.controller';
 
@@ -54,6 +55,7 @@ import { PatientsController } from './http/dentist/patients.controller';
     AppointmentPreviewService,
     PatientLookupService,
     RescheduleAppointmentService,
+    EditAppointmentContactService,
   ],
   exports: [ProfessionalContextService],
 })

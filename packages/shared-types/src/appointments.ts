@@ -28,6 +28,13 @@ export interface RescheduleAppointmentRequest {
   notifyPatient: boolean; // RN-37
 }
 
+// Sem phone (RN-38). Corpo sem nenhum dos três campos → 400 VALIDATION_FAILED.
+export interface EditContactRequest {
+  contactName?: string; // NAME_MIN..NAME_MAX, sem controle
+  contactEmail?: string | null; // null ou '' = remover
+  notes?: string | null; // null = remover
+}
+
 export interface PatientSummaryDto {
   id: string;
   name: string;
