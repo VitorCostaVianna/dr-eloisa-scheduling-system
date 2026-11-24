@@ -17,9 +17,10 @@ describe('códigos de erro', () => {
     ALREADY_STARTED: 422,
     OUTCOME_TOO_EARLY: 422,
     INVALID_KEEP_IDS: 422,
+    BLOCK_TOO_MANY_AFFECTED: 422,
   };
 
-  it('ERROR_STATUS e ERROR_MESSAGE têm as mesmas chaves e cobrem os 15 códigos', () => {
+  it('ERROR_STATUS e ERROR_MESSAGE têm as mesmas chaves e cobrem os 16 códigos', () => {
     const codes = Object.keys(expected).sort();
     expect(Object.keys(ERROR_STATUS).sort()).toEqual(codes);
     expect(Object.keys(ERROR_MESSAGE).sort()).toEqual(codes);

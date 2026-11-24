@@ -16,6 +16,7 @@ const SLICE_1_CODES: Record<ErrorCode, true> = {
   APPOINTMENT_OVERLAP: true,
   INVALID_STATE: true,
   BLOCK_AFFECTED_CHANGED: true,
+  BLOCK_TOO_MANY_AFFECTED: true,
   IDEMPOTENCY_KEY_REUSED: true,
   START_IN_PAST: true,
   ALREADY_STARTED: true,

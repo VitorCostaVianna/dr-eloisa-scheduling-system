@@ -16,6 +16,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   ALREADY_STARTED: 422,
   OUTCOME_TOO_EARLY: 422,
   INVALID_KEEP_IDS: 422,
+  BLOCK_TOO_MANY_AFFECTED: 422,
 };
 
 // Mensagens fixas: nunca interpolam dado digitado (nada de dado pessoal em erro).
@@ -35,4 +36,6 @@ export const ERROR_MESSAGE: Record<ErrorCode, string> = {
   ALREADY_STARTED: 'O atendimento já começou.',
   OUTCOME_TOO_EARLY: 'O desfecho só pode ser registrado depois do início.',
   INVALID_KEEP_IDS: 'A seleção de agendamentos a manter é inválida.',
+  BLOCK_TOO_MANY_AFFECTED:
+    'Esse bloqueio afeta agendamentos demais. Divida-o em períodos menores.',
 };

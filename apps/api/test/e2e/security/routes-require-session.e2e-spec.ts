@@ -57,6 +57,7 @@ describe('[Segurança] nega por padrão (spec 10.1)', () => {
     'GET /appointments/:id',
     'GET /blocks',
     'POST /blocks',
+    'POST /blocks/preview',
     'DELETE /blocks/:id',
     'GET /calendar',
     'GET /holidays',

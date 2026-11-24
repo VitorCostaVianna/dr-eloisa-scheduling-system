@@ -14,7 +14,8 @@ export type ErrorCode =
   | 'START_IN_PAST'
   | 'ALREADY_STARTED'
   | 'OUTCOME_TOO_EARLY'
-  | 'INVALID_KEEP_IDS';
+  | 'INVALID_KEEP_IDS'
+  | 'BLOCK_TOO_MANY_AFFECTED';
 
 export interface ApiErrorBody {
   statusCode: number;

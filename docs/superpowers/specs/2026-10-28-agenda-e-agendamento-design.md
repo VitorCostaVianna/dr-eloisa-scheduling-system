@@ -299,6 +299,10 @@ marcados "(removida)"; regras novas recebem número novo, sem renumerar as exist
     muda.
   - Agendamento em andamento (`startAt ≤ agora < endAt`) não é afetado: não aparece na
     lista e não é cancelado **(decisão de design)**. Agendamentos já passados também não.
+  - Limite: um bloqueio afeta no máximo **200** agendamentos. Acima disso a prévia responde
+    422 `BLOCK_TOO_MANY_AFFECTED` e orienta dividir o bloqueio em períodos menores; a
+    confirmação também recusa (mesmo código) e `affectedIds`/`keepIds` aceitam até 200 ids
+    **(decisão de design)**.
 - **RN-44 — Apagar bloqueio não ressuscita nada (decisão de design).** Agendamentos
   cancelados pelo bloqueio continuam cancelados.
 - **RN-45 — Horário semanal editável (decisão de design, baixa prioridade).** Se for
@@ -850,6 +854,9 @@ Nenhuma rota pública nova.
 - **CA-2.18** Dado um `CONFIRMED` futuro, quando ela corrige `contactName` e `notes`, então
   os valores mudam, o `Patient` não muda, existe um `AppointmentEvent` `contact_updated`
   (sem os valores) e nenhum e-mail é gerado.
+- **CA-2.22** Dado um bloqueio que intersecta 201 agendamentos `CONFIRMED` futuros, quando
+  ela pede a prévia ou confirma, então a resposta é 422 `BLOCK_TOO_MANY_AFFECTED`, nenhum
+  bloqueio é criado e nenhum agendamento muda; com exatamente 200, a prévia lista os 200.
 - **CA-2.19** Dado um `CONFIRMED` futuro sem e-mail, quando ela inclui `maria@x.com`, então
   `cancellationToken` passa a existir e nenhum e-mail é enviado nesse momento; na fatia 4,
   o próximo e-mail (ex.: remarcação com aviso, lembrete) vai para `maria@x.com` com o link.

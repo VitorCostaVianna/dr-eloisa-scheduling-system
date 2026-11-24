@@ -42,6 +42,17 @@ export interface ConflictRecord {
   status: AppointmentStatus;
 }
 
+/** Candidato a afetado por um bloqueio (RN-43): só o que o painel mostra. */
+export interface BlockCandidateRecord {
+  id: string;
+  startAt: Date;
+  endAt: Date;
+  contactName: string;
+  contactEmail: string | null;
+  status: AppointmentStatus;
+  service: { name: string } | null;
+}
+
 /** Sem nome, telefone, e-mail, observação nem token (spec 6.7). */
 export interface NewAppointmentEvent {
   appointmentId: string;
@@ -67,6 +78,11 @@ export interface TransitionInput {
   from: AppointmentStatus[];
   /** Guarda de tempo com o `now` da aplicação. */
   startAt?: { gt: Date } | { lte: Date };
+  /**
+   * Só casa se o agendamento intersecta [start, end) (startAt < end e endAt > start). Usado
+   * pelo bloqueio (RN-43) para não cancelar quem foi remarcado para fora do período.
+   */
+  intersects?: { start: Date; end: Date };
   /** Nunca muda identidade, dono, origem nem chave de idempotência. */
   data: Omit<
     Prisma.AppointmentUncheckedUpdateManyInput,
@@ -85,8 +101,22 @@ export interface TransitionInput {
 }
 
 export type TransitionResult =
-  | { ok: true; auditEventId: string }
+  | { ok: true; auditEventId: string; fromStatus: AppointmentStatus }
   | { ok: false; current: AppointmentRecord | null };
+
+/** Ocupantes (não cancelados/rejeitados/expirados) em [from, to): fim == início não ocupa. */
+function occupyingIn(
+  professionalId: string,
+  from: Date,
+  to: Date,
+): Prisma.AppointmentWhereInput {
+  return {
+    professionalId,
+    status: { notIn: [...NON_OCCUPYING_STATUSES] },
+    startAt: { lt: to },
+    endAt: { gt: from },
+  };
+}
 
 const APPOINTMENT_SELECT = {
   id: true,
@@ -189,10 +219,7 @@ export class AppointmentRepository {
   ): Promise<ConflictRecord[]> {
     return db.appointment.findMany({
       where: {
-        professionalId,
-        status: { notIn: [...NON_OCCUPYING_STATUSES] },
-        startAt: { lt: to },
-        endAt: { gt: from },
+        ...occupyingIn(professionalId, from, to),
         ...(excludeId ? { id: { not: excludeId } } : {}),
       },
       select: {
@@ -201,6 +228,30 @@ export class AppointmentRepository {
         endAt: true,
         contactName: true,
         status: true,
+      },
+      orderBy: { startAt: 'asc' },
+    });
+  }
+
+  /** Como findOccupyingIn, com e-mail e nome do serviço para a prévia de bloqueio (RN-43). */
+  findBlockCandidates(
+    db: Db,
+    professionalId: string,
+    from: Date,
+    to: Date,
+  ): Promise<BlockCandidateRecord[]> {
+    return db.appointment.findMany({
+      where: {
+        ...occupyingIn(professionalId, from, to),
+      },
+      select: {
+        id: true,
+        startAt: true,
+        endAt: true,
+        contactName: true,
+        contactEmail: true,
+        status: true,
+        service: { select: { name: true } },
       },
       orderBy: { startAt: 'asc' },
     });
@@ -220,6 +271,14 @@ export class AppointmentRepository {
           professionalId: t.professionalId,
           status: fromStatus,
           ...(t.startAt ? { startAt: t.startAt } : {}),
+          ...(t.intersects
+            ? {
+                AND: [
+                  { startAt: { lt: t.intersects.end } },
+                  { endAt: { gt: t.intersects.start } },
+                ],
+              }
+            : {}),
         },
         data: t.data,
       });
@@ -229,7 +288,7 @@ export class AppointmentRepository {
           ...t.event,
           fromStatus,
         });
-        return { ok: true, auditEventId: id };
+        return { ok: true, auditEventId: id, fromStatus };
       }
     }
     const current = await this.findById(tx, t.professionalId, t.id);

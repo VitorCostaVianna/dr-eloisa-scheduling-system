@@ -251,6 +251,7 @@ Códigos novos (status, mensagem da API fixa, mensagem do web em pt-BR):
 | `ALREADY_STARTED` | 422 | — | "Esse atendimento já começou; a ação não está mais disponível." |
 | `OUTCOME_TOO_EARLY` | 422 | — | "Só dá para marcar concluído ou falta depois do início." |
 | `INVALID_KEEP_IDS` | 422 | — | "Seleção de agendamentos a manter inválida. Abra a prévia de novo." |
+| `BLOCK_TOO_MANY_AFFECTED` | 422 | — | "Esse bloqueio afeta agendamentos demais. Divida-o em períodos menores." |
 
 - A linha de cada código **já existe** na arquitetura §2.5: conferir que bate com a tabela
   acima; se divergir, corrigir a arquitetura no mesmo trabalho e reportar.
@@ -910,7 +911,7 @@ export type ConfirmBlockRequest = CreateBlockRequest & { affectedIds?: string[];
 // schedule-config.service.ts
 previewBlock(professionalId, req: CreateBlockRequest): Promise<BlockPreviewResponse>;   // sem escrita, sem lock
 createBlock(professionalId, req: ConfirmBlockRequest): Promise<BlockRecord>;
-//  $transaction: 1 lockSchedule → 2 affected = affectedByBlock(range, findOccupyingIn(tx, …), now)
+//  $transaction: 1 lockSchedule → 2 affected = affectedByBlock(range, findBlockCandidates(tx, …), now)
 //  → 3 validateKeepIds(affected, req.affectedIds ?? [], req.keepIds ?? []):
 //       KEEP_NOT_SUBSET → DomainError('INVALID_KEEP_IDS'); STALE → DomainError('BLOCK_AFFECTED_CHANGED', { affected: AffectedAppointmentDto[] })
 //  → 4 insertBlock → 5 para cada id em affected \ keep: transition({ from: ['PENDING','CONFIRMED'],
@@ -926,7 +927,10 @@ createBlock(professionalId, req: ConfirmBlockRequest): Promise<BlockRecord>;
 - `transition` da Tarefa 3 ganha o filtro opcional `intersects?: { start: Date; end: Date }`
   (ou o caso de uso passa `endAt`/`startAt` no `where`): decidir no esqueleto, sem duplicar
   a regra.
-- DTO: `affectedIds`/`keepIds` `@IsOptional @IsArray @ArrayMaxSize(200) @IsUUID('4', { each: true })`.
+- Limite (RN-43/CA-2.22, regra aprovada): `affected.length > MAX_BLOCK_AFFECTED` (200, `shared-types`)
+  → 422 `BLOCK_TOO_MANY_AFFECTED` em `previewBlock` e em `createBlock`, este **antes** de
+  `validateKeepIds` (201 afetados sem `affectedIds` → 422, não 409); nada criado nem cancelado.
+- DTO: `affectedIds`/`keepIds` `@IsOptional @IsArray @ArrayMaxSize(MAX_BLOCK_AFFECTED) @IsUUID('4', { each: true })`.
 - Rotas: `POST /blocks/preview` (200, `BlockPreviewResponse`), `POST /blocks` (201,
   `BlockDto`, inalterado).
 - `patientName` em `affected`/`details.affected` é `contactName` (painel autenticado; mesma

@@ -17,3 +17,5 @@ export const HOLIDAY_YEAR_MIN = 2000;
 export const HOLIDAY_YEAR_MAX = 2100;
 // Janela máxima de GET /blocks (from..to, em dias).
 export const BLOCKS_LIST_MAX_DAYS = 366;
+// RN-43: máximo de agendamentos afetados por um bloqueio (acima disso, 422).
+export const MAX_BLOCK_AFFECTED = 200;

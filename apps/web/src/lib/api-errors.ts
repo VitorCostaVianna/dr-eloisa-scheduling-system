@@ -19,6 +19,7 @@ const MESSAGES: Record<ErrorCode, string> = {
   ALREADY_STARTED: 'Esse atendimento já começou; a ação não está mais disponível.',
   OUTCOME_TOO_EARLY: 'Só dá para marcar concluído ou falta depois do início.',
   INVALID_KEEP_IDS: 'Seleção de agendamentos a manter inválida. Abra a prévia de novo.',
+  BLOCK_TOO_MANY_AFFECTED: 'Esse bloqueio afeta agendamentos demais. Divida-o em períodos menores.',
 };
 
 /** Mensagem pt-BR para cada ErrorCode; desconhecido/ausente -> DEFAULT_ERROR_MESSAGE. */

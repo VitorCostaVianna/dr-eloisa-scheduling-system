@@ -13,6 +13,8 @@ import {
 import type { Request } from 'express';
 import type {
   BlockDto,
+  BlockPreviewResponse,
+  ConfirmBlockRequest,
   CreateBlockRequest,
 } from '@sistema-agendamento/shared-types';
 import { ProfessionalContextService } from '../../application/professional-context.service';
@@ -41,6 +43,19 @@ export class BlocksController {
     return rows.map(toBlockDto);
   }
 
+  // RN-43: prévia sem escrita (200, não cria nada).
+  @Post('preview')
+  @HttpCode(200)
+  async preview(
+    @Req() req: Request,
+    @Body() dto: CreateBlockDto,
+  ): Promise<BlockPreviewResponse> {
+    return this.config.previewBlock(
+      await this.context.forUser(req.user!.sub),
+      dto as CreateBlockRequest,
+    );
+  }
+
   // POST responde 201 por padrão no Nest.
   @Post()
   async create(
@@ -51,7 +66,7 @@ export class BlocksController {
       await this.config.createBlock(
         await this.context.forUser(req.user!.sub),
         // O DTO (campos opcionais) é validado por `kind`; o serviço revalida a coerência.
-        dto as CreateBlockRequest,
+        dto as ConfirmBlockRequest,
       ),
     );
   }

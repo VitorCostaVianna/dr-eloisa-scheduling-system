@@ -29,6 +29,28 @@ export type CreateBlockRequest =
   | { kind: 'FULL_DAYS'; fromDate: string; toDate: string; reason?: string }
   | { kind: 'PERIOD'; startAt: string; endAt: string; reason?: string };
 
+/** RN-43. `patientName` é o contactName (painel autenticado). */
+export interface AffectedAppointmentDto {
+  id: string;
+  startAt: string;
+  endAt: string;
+  patientName: string;
+  procedureName: string | null;
+  status: 'PENDING' | 'CONFIRMED';
+  hasEmail: boolean;
+}
+
+export interface BlockPreviewResponse {
+  startAt: string;
+  endAt: string;
+  affected: AffectedAppointmentDto[];
+}
+
+export type ConfirmBlockRequest = CreateBlockRequest & {
+  affectedIds?: string[];
+  keepIds?: string[];
+};
+
 export interface HolidayDto {
   date: string;
   name: string;

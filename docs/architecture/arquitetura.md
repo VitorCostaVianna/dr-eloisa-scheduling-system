@@ -381,6 +381,7 @@ O front decide por `code` (`apps/web/src/lib/api-errors.ts` → texto pt-BR). A 
 | 422 | `INVALID_DURATION` | Procedimento fora de 30/60/90; ajuste manual fora de passos de 15 ou > 480 | — | RN-05, CA-1.5, CA-1.18 |
 | 422 | `PROCEDURE_INACTIVE` | `serviceId` desativado ou inexistente na criação | — | RN-40 |
 | 422 | `INVALID_KEEP_IDS` | `keepIds ⊄ affectedIds` | — | RN-43, CA-2.12 |
+| 422 | `BLOCK_TOO_MANY_AFFECTED` | bloqueio afeta mais de 200 agendamentos (prévia e confirmação; vem antes de `STALE`) | — | RN-43, CA-2.22 |
 | 422 | `NOT_A_HOLIDAY` | Desbloquear uma data que não é feriado | — | RN-46, CA-1.25 |
 | 422 | `CAPTCHA_FAILED` | Turnstile recusou | — | CA-3.23 |
 | 429 | (throttler) | Rate limit | — | CA-3.24 |
@@ -447,7 +448,7 @@ Vale para `POST /public/appointments` e `POST /appointments` (marcação direta)
 | Limite por telefone (RN-18) | Contagem dentro da transação de T1, depois do lock | `public-booking.service` |
 | Transições job × dentista × paciente | `updateMany({ where: { id, status, <guarda de tempo> } })` + `count === 1`; 0 → relê e lança `INVALID_STATE`/`APPROVAL_EXPIRED` | `appointment.repository`. Com mais de um status em `from`, o `updateMany` roda **um status por vez, na ordem de `from`**, e o `fromStatus` do evento é o que casou; `from` deve vir na ordem do ciclo de vida (ex.: `[PENDING, CONFIRMED]`), senão uma transição concorrente pode devolver `ok: false` com `current.status` dentro de `from` |
 | Remarcação × remarcação do mesmo agendamento (T9) | Remarcação: lock de linha `SELECT … FOR UPDATE` (`tx.$queryRaw` tagged), sem `lockSchedule`; o "antes" do evento vem da leitura feita depois do lock, dentro da tx | `appointment.repository.lockById` + `reschedule-appointment.service` |
-| Limitação conhecida: remarcação × remarcação/marcação de intervalo sobreposto | A remarcação não pega `lockSchedule`; em corrida com outra remarcação ou marcação para intervalo sobreposto, pode haver deadlock na exclusion constraint (o Postgres aborta uma tx com `40P01`, hoje 500). Raro com uma dentista; reavaliar antes do go-live público (T1). Sem tratamento de `40P01` por ora | `reschedule-appointment.service` |
+| Limitação conhecida: remarcação × remarcação/marcação de intervalo sobreposto | A remarcação não pega `lockSchedule`; em corrida com outra remarcação ou marcação para intervalo sobreposto, pode haver deadlock na exclusion constraint (o Postgres aborta uma tx com `40P01`, hoje 500). Raro com uma dentista; reavaliar antes do go-live público (T1). O bloqueio (RN-43) também pode ser a vítima: ele cancela vários agendamentos na mesma tx e, em corrida com uma remarcação, o Postgres pode abortá-lo com `40P01` (500 em vez de 409; nada gravado). Sem tratamento de `40P01` por ora | `reschedule-appointment.service` |
 | T5b × T6 com o mesmo resultado (RN-54) | As duas chamam a mesma função de repositório `cancelForApprovalTimeout(tx, id, now)` | `patient-cancellation.service`, `approval-deadline.sweeper` |
 | Um `AppointmentEvent` por transição (CA-3.17) | `INSERT` só com `count === 1`, na mesma transação | repositório |
 | Um e-mail por transição/lembrete | `Notification.dedupeKey @unique` + `createMany({ skipDuplicates: true })` | `notifications/infra` |
@@ -473,7 +474,9 @@ Detalhes:
   1. `lockSchedule`;
   2. `affectedByBlock` (`PENDING`/`CONFIRMED`, `startAt > now`, interseção com o bloqueio;
      em andamento fica de fora — CA-2.17);
-  3. `validateKeepIds` (`STALE` → 409 `BLOCK_AFFECTED_CHANGED` com a lista nova;
+  3. mais de `MAX_BLOCK_AFFECTED` (200) afetados → 422 `BLOCK_TOO_MANY_AFFECTED` (também na
+     prévia; checado antes de `validateKeepIds`, nada é criado nem cancelado);
+     `validateKeepIds` (`STALE` → 409 `BLOCK_AFFECTED_CHANGED` com a lista nova;
      `KEEP_NOT_SUBSET` → 422);
   4. cria o bloqueio;
   5. cancela os não mantidos com `updateMany` condicional (T7) e grava os
