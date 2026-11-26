@@ -1362,6 +1362,16 @@ Revisar na revisão final da fatia (Tarefa 13); nenhum bloqueia:
     mesmo tempo ("em feriado" + "fora do horário") na largura mínima do grid, o 2º selo é cortado.
   - O e2e `[CA-2.15]` insere um PENDING numa semana passada e sem prazo: quando entrar a expiração
     (RN-54, fatia 3), inserir com prazo futuro ou o teste quebra.
+- **Da Tarefa 10 (2026-11-26), para a Tarefa 13 / passeio manual:**
+  - A API aceita início fora do passo de 15 min (o diálogo recusa no cliente). Recusar na API seria
+    regra nova: precisa de RN/CA aprovado.
+  - Validação do diálogo num `Alert` único, sem erro por campo nem `aria-invalid` (melhoria de UX).
+  - Prévia sem timeout (fica em "Verificando horário…" se a requisição pendurar); a região
+    `aria-live` pode anunciar demais; `onPatientFound` regera a `idempotencyKey` sem mudança de conteúdo.
+  - Testes do diálogo precisam de timeout de 15 s sob carga (jsdom + debounce): entra na investigação
+    dos timeouts de Vitest da fatia 1 (guia §7.5).
+  - Os 6 testes de corrida (`appointment-form.races.test.tsx`) foram escritos depois da correção e não
+    foram vistos vermelhos.
 
 ## Decisões do usuário (2026-11-17)
 

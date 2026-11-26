@@ -70,3 +70,13 @@ export function clinicLocalToIso(date: string, hhmm: string): string {
   if (!dt.isValid) throw new Error(`Invalid local date/time: ${date} ${hhmm}`);
   return dt.toUTC().toISO() as string;
 }
+
+/** Minuto local do dia (0..1439) como 'HH:mm'. Aritmética pura: não depende de fuso nem de data. */
+export function formatMinuteOfDay(minute: number): string {
+  if (!Number.isInteger(minute) || minute < 0 || minute >= 24 * 60) {
+    throw new Error(`Invalid minute of day: ${minute}`);
+  }
+  const hh = String(Math.floor(minute / 60)).padStart(2, '0');
+  const mm = String(minute % 60).padStart(2, '0');
+  return `${hh}:${mm}`;
+}

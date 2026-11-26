@@ -732,6 +732,12 @@ só o lint, que no CI não leva `--fix`.
 - O build do api gera `dist/src/main.js` (o `rootDir` inclui `prisma/`), por isso o
   `start:prod` é `node dist/src/main`.
 - `jsdom` 30 exige Node ≥ 22.22 (puxa `undici` 8); no Node 22.14 use o 29.1.1 (ADR 033).
+- `pnpm dlx shadcn@4.19.0 add …` pode gerar `import { cn } from "cn"` e acrescentar o pacote
+  de terceiro `cn@^…` ao `package.json`/lockfile (sem pin, sem ADR). Depois de todo
+  `shadcn add`, confira o `git diff` do `package.json` e do `pnpm-lock.yaml`, reverta a
+  dependência e troque o import por `@/lib/utils` (aconteceu na Tarefa 10 da fatia 2).
+- Postgres do `docker compose` pode estar parado mesmo com o Docker Desktop aberto
+  (`docker ps` vazio): `docker compose up -d`.
 
 ---
 

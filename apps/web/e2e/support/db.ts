@@ -242,3 +242,80 @@ export function insertHolidayOverride(date: string): void {
 export function deleteHolidayOverride(date: string): void {
   runScheduleOp({ kind: "deleteOverride", date });
 }
+
+// Procedimento ativo da dentista do seed, direto no banco (o seed não tem procedimentos).
+// Mesmo padrão dos helpers acima; o nome deve começar com "E2E " (a limpeza só apaga esses).
+const PROCEDURE_FIXTURE_SCRIPT = `
+const { PrismaClient } = require('@prisma/client');
+(async () => {
+  const prisma = new PrismaClient();
+  try {
+    const op = JSON.parse(process.env.E2E_PROCEDURE_OP);
+    if (!op.name.startsWith('E2E ')) throw new Error('procedimento de teste precisa do prefixo "E2E "');
+    if (op.kind === 'insert') {
+      const professional = await prisma.professional.findFirstOrThrow();
+      await prisma.service.create({
+        data: {
+          name: op.name,
+          durationMinutes: op.durationMinutes,
+          professionals: { connect: { id: professional.id } },
+        },
+      });
+    } else if (op.kind === 'delete') {
+      await prisma.service.deleteMany({ where: { name: op.name, appointments: { none: {} } } });
+    } else {
+      throw new Error('operação desconhecida: ' + op.kind);
+    }
+  } finally {
+    await prisma.$disconnect();
+  }
+})().catch((e) => { console.error(e); process.exit(1); });
+`;
+
+function runProcedureOp(op: { kind: "insert"; name: string; durationMinutes: number } | { kind: "delete"; name: string }): void {
+  const env = loadApiTestEnv();
+  assertTestDatabaseUrl(env.DATABASE_URL);
+  execFileSync(process.execPath, ["-e", PROCEDURE_FIXTURE_SCRIPT], {
+    cwd: API_DIR,
+    env: { ...process.env, ...env, E2E_PROCEDURE_OP: JSON.stringify(op) },
+    stdio: "inherit",
+  });
+}
+
+/** Cria um procedimento ativo, vinculado à dentista do seed. Nome com prefixo "E2E ". */
+export function insertProcedure(name: string, durationMinutes: number): void {
+  runProcedureOp({ kind: "insert", name, durationMinutes });
+}
+
+/** Apaga o procedimento de teste com esse nome, se não tiver agendamentos (não falha se não existir). */
+export function deleteProceduresByName(name: string): void {
+  runProcedureOp({ kind: "delete", name });
+}
+
+const DELETE_PATIENT_SCRIPT = `
+const { PrismaClient } = require('@prisma/client');
+(async () => {
+  const prisma = new PrismaClient();
+  try {
+    await prisma.patient.deleteMany({
+      where: { phone: process.env.E2E_PATIENT_PHONE, appointments: { none: {} } },
+    });
+  } finally {
+    await prisma.$disconnect();
+  }
+})().catch((e) => { console.error(e); process.exit(1); });
+`;
+
+/**
+ * Apaga o paciente com esse telefone (E.164, ex.: "+5511988887777") se ele não tiver
+ * agendamentos. Garante a premissa "telefone novo" de um teste que usa um número fixo.
+ */
+export function deletePatientByPhone(phoneE164: string): void {
+  const env = loadApiTestEnv();
+  assertTestDatabaseUrl(env.DATABASE_URL);
+  execFileSync(process.execPath, ["-e", DELETE_PATIENT_SCRIPT], {
+    cwd: API_DIR,
+    env: { ...process.env, ...env, E2E_PATIENT_PHONE: phoneE164 },
+    stdio: "inherit",
+  });
+}

@@ -3,13 +3,10 @@ import type {
   CalendarAppointmentDto,
   CalendarResponse,
 } from "@sistema-agendamento/shared-types";
-import {
-  addDays,
-  formatClinicDate,
-  formatTimeRange,
-} from "@/lib/clinic-time";
+import { addDays, formatClinicDate, formatTimeRange } from "@/lib/clinic-time";
 import { buttonVariants } from "@/components/ui/button";
 import { layoutWeek, SLOT_MINUTES, type PositionedItem } from "./week-layout";
+import { WeekSlotPicker } from "./week-slot-picker";
 
 export interface WeekViewProps {
   calendar: CalendarResponse;
@@ -51,7 +48,10 @@ const rowOf = (item: PositionedItem) => ({
   gridRow: `${item.topSlot + 1} / span ${item.spanSlots}`,
 });
 
-/** Somente leitura: sem estado nem handlers, então é Server Component; a navegação são links. */
+/**
+ * Sem estado nem handlers, então é Server Component; a navegação são links. O clique na grade
+ * fica no WeekSlotPicker (client), que só age dentro do AppointmentDialogProvider.
+ */
 export function WeekView({ calendar, weekStart }: WeekViewProps) {
   const { bands, blocks, appointments } = layoutWeek(calendar, {
     firstMinute: FIRST_MINUTE,
@@ -112,106 +112,114 @@ export function WeekView({ calendar, weekStart }: WeekViewProps) {
             ))}
           </div>
           {calendar.days.map((day, dayIndex) => (
-            <div
-              key={day.date}
-              role="list"
-              aria-labelledby={day.date}
-              className="grid rounded border bg-background"
-              style={{
-                gridTemplateRows: ROWS,
-                gridTemplateColumns: "minmax(0,1fr)",
-              }}
-            >
-              {bands
-                .filter((b) => b.dayIndex === dayIndex)
-                .map((b) => (
-                  <div
-                    key={b.id}
-                    data-kind="working-hours"
-                    className="bg-sky-50"
-                    style={rowOf(b)}
-                    aria-hidden="true"
-                  />
-                ))}
-              {blocks
-                .filter((b) => b.dayIndex === dayIndex)
-                .map((b, i) => {
-                  const reason = blockById.get(b.id)?.reason;
-                  return (
+            // O wrapper relativo hospeda o slot picker (Client Component) ao lado da lista,
+            // sem mudar os filhos da coluna nem tornar a WeekView client.
+            <div key={day.date} className="relative">
+              <div
+                role="list"
+                aria-labelledby={day.date}
+                className="grid rounded border bg-background"
+                style={{
+                  gridTemplateRows: ROWS,
+                  gridTemplateColumns: "minmax(0,1fr)",
+                }}
+              >
+                {bands
+                  .filter((b) => b.dayIndex === dayIndex)
+                  .map((b) => (
                     <div
-                      key={`${b.id}-${i}`}
-                      role="listitem"
-                      className="overflow-hidden px-1 text-xs text-slate-700"
-                      style={{ ...rowOf(b), backgroundImage: HATCH }}
-                    >
-                      Bloqueado{reason ? `: ${reason}` : ""}
-                    </div>
-                  );
-                })}
-              {appointments
-                .filter((a) => a.dayIndex === dayIndex)
-                .map((a, i) => {
-                  const dto = appointmentById.get(a.id);
-                  if (!dto) return null;
-                  return (
-                    <div
-                      key={`${a.id}-${i}`}
-                      role="listitem"
-                      data-status={dto.status}
-                      className={`z-10 m-px flex min-w-0 flex-col overflow-hidden rounded border px-1 text-xs leading-4 ${STATUS_STYLE[dto.status]}`}
-                      style={rowOf(a)}
-                    >
-                      {/* Um agendamento de 30 min tem altura para duas linhas, e a coluna chega a
+                      key={b.id}
+                      data-kind="working-hours"
+                      className="bg-sky-50"
+                      style={rowOf(b)}
+                      aria-hidden="true"
+                    />
+                  ))}
+                {blocks
+                  .filter((b) => b.dayIndex === dayIndex)
+                  .map((b, i) => {
+                    const reason = blockById.get(b.id)?.reason;
+                    return (
+                      <div
+                        key={`${b.id}-${i}`}
+                        role="listitem"
+                        className="overflow-hidden px-1 text-xs text-slate-700"
+                        style={{ ...rowOf(b), backgroundImage: HATCH }}
+                      >
+                        Bloqueado{reason ? `: ${reason}` : ""}
+                      </div>
+                    );
+                  })}
+                {appointments
+                  .filter((a) => a.dayIndex === dayIndex)
+                  .map((a, i) => {
+                    const dto = appointmentById.get(a.id);
+                    if (!dto) return null;
+                    return (
+                      <div
+                        key={`${a.id}-${i}`}
+                        role="listitem"
+                        data-status={dto.status}
+                        className={`z-10 m-px flex min-w-0 flex-col overflow-hidden rounded border px-1 text-xs leading-4 ${STATUS_STYLE[dto.status]}`}
+                        style={rowOf(a)}
+                      >
+                        {/* Um agendamento de 30 min tem altura para duas linhas, e a coluna chega a
                           ~6rem úteis (grid em 52rem). Por isso as linhas não quebram e cada uma
                           define quem cede espaço: na 1ª o horário fica inteiro e o "Pendente"
                           trunca (a borda tracejada também marca o pendente); na 2ª os selos de
                           RN-45/RN-46 vêm primeiro e ficam inteiros, e nome e procedimento truncam
                           (o nome completo fica no title). */}
-                      <span className="flex min-w-0 items-center gap-1">
-                        <span className="shrink-0 font-medium">
-                          {formatTimeRange(dto.startAt, dto.endAt)}
-                        </span>
-                        {/* Rótulo visível: o pendente não pode depender só da borda (CA-2.15). O
+                        <span className="flex min-w-0 items-center gap-1">
+                          <span className="shrink-0 font-medium">
+                            {formatTimeRange(dto.startAt, dto.endAt)}
+                          </span>
+                          {/* Rótulo visível: o pendente não pode depender só da borda (CA-2.15). O
                             sr-only continua dando o status completo ao leitor de tela. */}
-                        {dto.status === "PENDING" && (
+                          {dto.status === "PENDING" && (
+                            <span
+                              aria-hidden="true"
+                              className="min-w-0 truncate rounded bg-amber-200 px-1 font-semibold"
+                            >
+                              Pendente
+                            </span>
+                          )}
+                          <span className="sr-only">
+                            {STATUS_LABEL[dto.status]}
+                          </span>
+                        </span>
+                        <span className="flex min-w-0 items-center gap-1">
+                          {dto.onHoliday && (
+                            <span className="shrink-0 whitespace-nowrap font-semibold">
+                              em feriado
+                            </span>
+                          )}
+                          {dto.outsideWorkingHours && (
+                            <span className="shrink-0 whitespace-nowrap font-semibold">
+                              fora do horário
+                            </span>
+                          )}
                           <span
-                            aria-hidden="true"
-                            className="min-w-0 truncate rounded bg-amber-200 px-1 font-semibold"
+                            className="min-w-0 truncate font-medium"
+                            title={dto.contactName}
                           >
-                            Pendente
+                            {dto.contactName}
                           </span>
-                        )}
-                        <span className="sr-only">
-                          {STATUS_LABEL[dto.status]}
-                        </span>
-                      </span>
-                      <span className="flex min-w-0 items-center gap-1">
-                        {dto.onHoliday && (
-                          <span className="shrink-0 whitespace-nowrap font-semibold">
-                            em feriado
+                          <span
+                            className="min-w-0 truncate"
+                            title={dto.procedureName ?? undefined}
+                          >
+                            {dto.procedureName ?? "Sem procedimento"}
                           </span>
-                        )}
-                        {dto.outsideWorkingHours && (
-                          <span className="shrink-0 whitespace-nowrap font-semibold">
-                            fora do horário
-                          </span>
-                        )}
-                        <span
-                          className="min-w-0 truncate font-medium"
-                          title={dto.contactName}
-                        >
-                          {dto.contactName}
                         </span>
-                        <span
-                          className="min-w-0 truncate"
-                          title={dto.procedureName ?? undefined}
-                        >
-                          {dto.procedureName ?? "Sem procedimento"}
-                        </span>
-                      </span>
-                    </div>
-                  );
-                })}
+                      </div>
+                    );
+                  })}
+              </div>
+              <WeekSlotPicker
+                date={day.date}
+                firstMinute={FIRST_MINUTE}
+                lastMinute={LAST_MINUTE}
+              />
             </div>
           ))}
         </div>
