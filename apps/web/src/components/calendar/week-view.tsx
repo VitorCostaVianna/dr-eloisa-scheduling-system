@@ -3,7 +3,11 @@ import type {
   CalendarAppointmentDto,
   CalendarResponse,
 } from "@sistema-agendamento/shared-types";
-import { addDays, formatClinicDate, formatClinicTime } from "@/lib/clinic-time";
+import {
+  addDays,
+  formatClinicDate,
+  formatTimeRange,
+} from "@/lib/clinic-time";
 import { buttonVariants } from "@/components/ui/button";
 import { layoutWeek, SLOT_MINUTES, type PositionedItem } from "./week-layout";
 
@@ -89,7 +93,8 @@ export function WeekView({ calendar, weekStart }: WeekViewProps) {
               </span>
               {day.holiday && (
                 <span className="text-xs text-muted-foreground">
-                  {`${day.holiday.name} — ${day.holiday.overridden ? "atendendo" : "fechado"}`}
+                  {/* "— atendendo" é o texto do CA-1.23; "(desbloqueado)" deixa explícito o desbloqueio (CA-2.15). */}
+                  {`${day.holiday.name} — ${day.holiday.overridden ? "atendendo (desbloqueado)" : "fechado"}`}
                 </span>
               )}
             </div>
@@ -122,6 +127,7 @@ export function WeekView({ calendar, weekStart }: WeekViewProps) {
                 .map((b) => (
                   <div
                     key={b.id}
+                    data-kind="working-hours"
                     className="bg-sky-50"
                     style={rowOf(b)}
                     aria-hidden="true"
@@ -155,39 +161,53 @@ export function WeekView({ calendar, weekStart }: WeekViewProps) {
                       className={`z-10 m-px flex min-w-0 flex-col overflow-hidden rounded border px-1 text-xs leading-4 ${STATUS_STYLE[dto.status]}`}
                       style={rowOf(a)}
                     >
+                      {/* Um agendamento de 30 min tem altura para duas linhas, e a coluna chega a
+                          ~6rem úteis (grid em 52rem). Por isso as linhas não quebram e cada uma
+                          define quem cede espaço: na 1ª o horário fica inteiro e o "Pendente"
+                          trunca (a borda tracejada também marca o pendente); na 2ª os selos de
+                          RN-45/RN-46 vêm primeiro e ficam inteiros, e nome e procedimento truncam
+                          (o nome completo fica no title). */}
                       <span className="flex min-w-0 items-center gap-1">
                         <span className="shrink-0 font-medium">
-                          {formatClinicTime(dto.startAt)}
+                          {formatTimeRange(dto.startAt, dto.endAt)}
                         </span>
+                        {/* Rótulo visível: o pendente não pode depender só da borda (CA-2.15). O
+                            sr-only continua dando o status completo ao leitor de tela. */}
+                        {dto.status === "PENDING" && (
+                          <span
+                            aria-hidden="true"
+                            className="min-w-0 truncate rounded bg-amber-200 px-1 font-semibold"
+                          >
+                            Pendente
+                          </span>
+                        )}
                         <span className="sr-only">
                           {STATUS_LABEL[dto.status]}
                         </span>
+                      </span>
+                      <span className="flex min-w-0 items-center gap-1">
                         {dto.onHoliday && (
-                          <span className="min-w-0 truncate font-semibold">
+                          <span className="shrink-0 whitespace-nowrap font-semibold">
                             em feriado
                           </span>
                         )}
                         {dto.outsideWorkingHours && (
-                          <span className="min-w-0 truncate font-semibold">
+                          <span className="shrink-0 whitespace-nowrap font-semibold">
                             fora do horário
                           </span>
                         )}
-                      </span>
-                      <span className="flex min-w-0 items-center gap-1">
                         <span
                           className="min-w-0 truncate font-medium"
                           title={dto.contactName}
                         >
                           {dto.contactName}
                         </span>
-                        {dto.procedureName && (
-                          <span
-                            className="min-w-0 truncate"
-                            title={dto.procedureName}
-                          >
-                            {dto.procedureName}
-                          </span>
-                        )}
+                        <span
+                          className="min-w-0 truncate"
+                          title={dto.procedureName ?? undefined}
+                        >
+                          {dto.procedureName ?? "Sem procedimento"}
+                        </span>
                       </span>
                     </div>
                   );
@@ -199,7 +219,7 @@ export function WeekView({ calendar, weekStart }: WeekViewProps) {
 
       <p className="text-xs text-muted-foreground">
         Horários de Brasília. Fundo azul: horário de atendimento. Hachurado:
-        bloqueio. Borda tracejada: pendente de confirmação.
+        bloqueio. Borda tracejada e rótulo “Pendente”: pendente de confirmação.
       </p>
     </section>
   );

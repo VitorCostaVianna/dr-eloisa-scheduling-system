@@ -36,6 +36,11 @@ export function formatClinicTime(instantIso: string): string {
   return inClinic(instantIso).toFormat('HH:mm');
 }
 
+/** Intervalo [startAt, endAt) como 'HH:mm–HH:mm' (travessão U+2013) no fuso da clínica. */
+export function formatTimeRange(startAt: string, endAt: string): string {
+  return `${formatClinicTime(startAt)}–${formatClinicTime(endAt)}`;
+}
+
 /** Ex.: 'segunda-feira, 9 de novembro' (pt-BR). */
 export function formatClinicDate(date: string): string {
   return parseLocalDate(date).setLocale(LOCALE).toFormat("cccc, d 'de' LLLL");

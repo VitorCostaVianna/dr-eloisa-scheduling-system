@@ -5,6 +5,7 @@ import {
   clinicLocalToIso,
   formatClinicDate,
   formatClinicTime,
+  formatTimeRange,
   localDateOf,
   localMinuteOf,
   todayInClinic,
@@ -64,6 +65,20 @@ describe.each(['America/Sao_Paulo', 'UTC', 'Asia/Tokyo'])(
 
       it('[W] 02:59Z do dia seguinte é 23:59', () => {
         expect(formatClinicTime('2026-11-10T02:59:00.000Z')).toBe('23:59');
+      });
+    });
+
+    describe('formatTimeRange', () => {
+      it('[W] 13:00Z–13:30Z em Brasília é "10:00–10:30", com travessão (U+2013)', () => {
+        expect(formatTimeRange('2026-11-16T13:00:00.000Z', '2026-11-16T13:30:00.000Z')).toBe(
+          '10:00–10:30',
+        );
+      });
+
+      it('[W] 16:30Z–22:00Z é "13:30–19:00"', () => {
+        expect(formatTimeRange('2026-11-18T16:30:00.000Z', '2026-11-18T22:00:00.000Z')).toBe(
+          '13:30–19:00',
+        );
       });
     });
 

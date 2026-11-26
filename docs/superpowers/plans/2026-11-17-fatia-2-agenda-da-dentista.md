@@ -1016,7 +1016,7 @@ Client Component filho.
   cada elemento com `boundingBox()` não nulo e dentro da coluna do dia certo; o topo do
   bloco de 10:00 alinhado à linha de 10:00 (tolerância de 2 px); faixas da segunda
   (08:00–11:00, 13:30–17:00) visíveis. Reusar `storageState` (throttle de login 5/min).
-- `routes-require-session.e2e-spec.ts` (regressão CA-1.22): a lista contém as 11 rotas
+- `routes-require-session.e2e-spec.ts` (regressão CA-1.22): a lista contém as 10 rotas
   novas (`POST /blocks/preview`, busca de paciente, `POST /appointments/preview`,
   `POST /appointments`, `PATCH /appointments/:id/schedule`, `PATCH /appointments/:id/contact`,
   `POST /appointments/:id/cancel`, `POST /appointments/:id/complete`,
@@ -1350,6 +1350,18 @@ Revisar na revisão final da fatia (Tarefa 13); nenhum bloqueia:
   - Teste: falta afirmar que cancelar MANTÉM o `cancellationToken` (cenário com e-mail e token).
 - **Dívida de fatia 1:** `lockSchedule` sem `timeout`/`maxWait` explícitos em `holiday-overrides.service.ts:59` e
   `schedule-config.service.ts:55` (arquitetura §2.8); sugerida constante única em `common/prisma/advisory-lock.ts`.
+- **Da Tarefa 9 (2026-11-25), para a Tarefa 13 / passeio manual com a usuária:**
+  - Vitest da fatia 1 instável sob carga: timeouts de 5 s em `procedure-form` (falhou nas 3 rodadas),
+    `block-form`, `block-form.period`, `procedure-list.support`. Cada arquivo passa sozinho, mas a suíte
+    completa sai com código 1. **Bloqueia a regressão completa**: investigar pelo guia §7.5.
+  - Feriado **fechado** desenha as faixas de atendimento: a API devolve `workingHours` e a coluna fica com
+    o fundo azul de "horário de atendimento" embaixo do "fechado". A spec não define isso; decisão da
+    usuária. Ligado a isso, o passo de desbloqueio do e2e só prova a mudança pelo texto do cabeçalho.
+  - Bloco de 30 min em coluna estreita: o horário e os selos nunca encolhem, quem trunca é o "Pendente"
+    (o PENDING continua distinto pela borda tracejada, pela cor e pelo `sr-only`). Com os dois selos ao
+    mesmo tempo ("em feriado" + "fora do horário") na largura mínima do grid, o 2º selo é cortado.
+  - O e2e `[CA-2.15]` insere um PENDING numa semana passada e sem prazo: quando entrar a expiração
+    (RN-54, fatia 3), inserir com prazo futuro ou o teste quebra.
 
 ## Decisões do usuário (2026-11-17)
 
