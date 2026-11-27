@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { AppointmentDetailDialog } from './appointment-detail';
 import { AppointmentForm } from './appointment-form';
 
 /** Data/hora pré-preenchidas no fuso da clínica ('YYYY-MM-DD', 'HH:mm'). */
@@ -20,6 +21,8 @@ export interface AppointmentDialogInitial {
 
 export interface AppointmentDialogContextValue {
   openNew: (initial?: AppointmentDialogInitial) => void;
+  /** Abre o detalhe de um agendamento (clique num bloco da agenda). */
+  openDetail: (appointmentId: string) => void;
 }
 
 const AppointmentDialogContext = createContext<AppointmentDialogContextValue | null>(null);
@@ -84,18 +87,21 @@ export interface AppointmentDialogProviderProps {
 }
 
 /**
- * Dono do diálogo de marcação direta. Client Component que recebe a agenda (Server Component)
- * como `children`; o botão "Novo agendamento" e o clique na grade abrem o mesmo diálogo.
+ * Dono dos diálogos da agenda. Client Component que recebe a agenda (Server Component) como
+ * `children`; o botão "Novo agendamento" e o clique na grade abrem a marcação direta, e o clique
+ * num agendamento abre o detalhe.
  */
 export function AppointmentDialogProvider({ procedures, children }: AppointmentDialogProviderProps) {
   const [open, setOpen] = useState(false);
   const [initial, setInitial] = useState<AppointmentDialogInitial | undefined>(undefined);
+  const [detailId, setDetailId] = useState<string | null>(null);
 
   const value: AppointmentDialogContextValue = {
     openNew: (next) => {
       setInitial(next);
       setOpen(true);
     },
+    openDetail: setDetailId,
   };
 
   return (
@@ -106,6 +112,13 @@ export function AppointmentDialogProvider({ procedures, children }: AppointmentD
         onOpenChange={setOpen}
         procedures={procedures}
         initial={initial}
+      />
+      <AppointmentDetailDialog
+        appointmentId={detailId}
+        onOpenChange={(next) => {
+          if (!next) setDetailId(null);
+        }}
+        procedures={procedures}
       />
     </AppointmentDialogContext.Provider>
   );

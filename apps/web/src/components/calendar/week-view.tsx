@@ -6,6 +6,7 @@ import type {
 import { addDays, formatClinicDate, formatTimeRange } from "@/lib/clinic-time";
 import { buttonVariants } from "@/components/ui/button";
 import { layoutWeek, SLOT_MINUTES, type PositionedItem } from "./week-layout";
+import { AppointmentBlockTrigger } from "./appointment-block-trigger";
 import { WeekSlotPicker } from "./week-slot-picker";
 
 export interface WeekViewProps {
@@ -50,7 +51,8 @@ const rowOf = (item: PositionedItem) => ({
 
 /**
  * Sem estado nem handlers, então é Server Component; a navegação são links. O clique na grade
- * fica no WeekSlotPicker (client), que só age dentro do AppointmentDialogProvider.
+ * fica no WeekSlotPicker (client) e o clique num agendamento no AppointmentBlockTrigger (client);
+ * os dois só agem dentro do AppointmentDialogProvider.
  */
 export function WeekView({ calendar, weekStart }: WeekViewProps) {
   const { bands, blocks, appointments } = layoutWeek(calendar, {
@@ -160,7 +162,8 @@ export function WeekView({ calendar, weekStart }: WeekViewProps) {
                         key={`${a.id}-${i}`}
                         role="listitem"
                         data-status={dto.status}
-                        className={`z-10 m-px flex min-w-0 flex-col overflow-hidden rounded border px-1 text-xs leading-4 ${STATUS_STYLE[dto.status]}`}
+                        data-appointment-id={dto.id}
+                        className={`relative z-10 m-px flex min-w-0 flex-col overflow-hidden rounded border px-1 text-xs leading-4 ${STATUS_STYLE[dto.status]}`}
                         style={rowOf(a)}
                       >
                         {/* Um agendamento de 30 min tem altura para duas linhas, e a coluna chega a
@@ -168,7 +171,7 @@ export function WeekView({ calendar, weekStart }: WeekViewProps) {
                           define quem cede espaço: na 1ª o horário fica inteiro e o "Pendente"
                           trunca (a borda tracejada também marca o pendente); na 2ª os selos de
                           RN-45/RN-46 vêm primeiro e ficam inteiros, e nome e procedimento truncam
-                          (o nome completo fica no title). */}
+                          (o nome completo fica no title do botão que cobre o bloco). */}
                         <span className="flex min-w-0 items-center gap-1">
                           <span className="shrink-0 font-medium">
                             {formatTimeRange(dto.startAt, dto.endAt)}
@@ -198,19 +201,19 @@ export function WeekView({ calendar, weekStart }: WeekViewProps) {
                               fora do horário
                             </span>
                           )}
-                          <span
-                            className="min-w-0 truncate font-medium"
-                            title={dto.contactName}
-                          >
+                          <span className="min-w-0 truncate font-medium">
                             {dto.contactName}
                           </span>
-                          <span
-                            className="min-w-0 truncate"
-                            title={dto.procedureName ?? undefined}
-                          >
+                          <span className="min-w-0 truncate">
                             {dto.procedureName ?? "Sem procedimento"}
                           </span>
                         </span>
+                        {/* Só o botão é client: o bloco segue renderizado no servidor. Ele cobre
+                          o bloco e recebe o hover, por isso o title (nome inteiro) fica nele. */}
+                        <AppointmentBlockTrigger
+                          appointmentId={dto.id}
+                          summary={`${formatTimeRange(dto.startAt, dto.endAt)}, ${dto.contactName}, ${dto.procedureName ?? "Sem procedimento"}`}
+                        />
                       </div>
                     );
                   })}

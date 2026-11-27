@@ -77,3 +77,12 @@ export const createAppointmentFormSchema = z.object({
 export type CreateAppointmentFormValues = z.infer<
   typeof createAppointmentFormSchema
 >;
+
+// Validação da edição de contato (web). Sem `phone` (RN-38). Cada campo omitido = não muda;
+// `null` em e-mail/observação = remover. A API valida de novo.
+export const editContactFormSchema = z.object({
+  contactName: z.string().trim().min(NAME_MIN).max(NAME_MAX).optional(),
+  contactEmail: z.string().trim().email().max(EMAIL_MAX).nullish(),
+  notes: z.string().max(NOTES_MAX).nullish(),
+});
+export type EditContactFormValues = z.infer<typeof editContactFormSchema>;

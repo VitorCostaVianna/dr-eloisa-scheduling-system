@@ -1372,6 +1372,22 @@ Revisar na revisão final da fatia (Tarefa 13); nenhum bloqueia:
     dos timeouts de Vitest da fatia 1 (guia §7.5).
   - Os 6 testes de corrida (`appointment-form.races.test.tsx`) foram escritos depois da correção e não
     foram vistos vermelhos.
+- **Da Tarefa 11 (2026-11-27), para a Tarefa 13 / passeio manual:**
+  - **Possível violação do CA-2.15 (anterior à T11):** a grade da `WeekView` vai de 07:00 a 19:00;
+    um encaixe (RN-34) às 19:00 ou depois (ou antes das 07:00) **não aparece** na agenda semanal.
+    Decidir: estender a grade dinamicamente até o agendamento mais tardio/cedo da semana, ou limitar
+    a marcação direta à grade (regra nova → RN/CA).
+  - Telefone exibido em E.164 cru no detalhe e no contato (não há formatador no web; libphonenumber só
+    na API, ADR 035). "Pendente de confirmação" (detalhe) × "Pendente" (grade). Select da remarcação
+    sem rótulo quando o procedimento atual está inativo.
+  - Depois de um 409 com releitura que falha, o foco cai no `body`; se a releitura pendurar (`apiFetch`
+    sem timeout), as ações ficam desabilitadas até fechar e reabrir o detalhe.
+  - A barreira `inFlight` de cancelar/desfecho não é observável em jsdom (sem teste).
+  - O teste dos rótulos distintos do botão de abrir (`week-view.open-button.test.tsx`) está marcado
+    `[RN-45]`, que é "horário semanal editável": trocar pela RN certa. Pela RN-33 dois ocupantes não
+    se sobrepõem; o cenário real é PENDING vencido ao lado de CONFIRMED.
+  - Testes antigos com timeout de 5 s estouram no render frio sob carga (`week-slot-picker`,
+    `week-view`, `week-view.status`, `appointment-form.support`): mesma investigação do Vitest (guia §7.5).
 
 ## Decisões do usuário (2026-11-17)
 

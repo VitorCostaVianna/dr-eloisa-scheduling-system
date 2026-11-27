@@ -61,6 +61,11 @@ export function todayInClinic(): string {
   return DateTime.now().setZone(CLINIC_TIME_ZONE).toFormat('yyyy-MM-dd');
 }
 
+/** Minutos inteiros de `startAt` a `endAt` (instantes ISO); duração real, sem efeito de fuso. */
+export function minutesBetween(startAt: string, endAt: string): number {
+  return Math.round(inClinic(endAt).diff(inClinic(startAt), 'minutes').minutes);
+}
+
 /** Instante ISO UTC de `date` ('YYYY-MM-DD') + `hhmm` ('HH:mm') no fuso da clínica. */
 export function clinicLocalToIso(date: string, hhmm: string): string {
   if (!LOCAL_DATE_RE.test(date) || !LOCAL_TIME_RE.test(hhmm)) {
