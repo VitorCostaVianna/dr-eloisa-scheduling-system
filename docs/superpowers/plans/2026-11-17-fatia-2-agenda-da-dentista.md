@@ -1388,6 +1388,14 @@ Revisar na revisão final da fatia (Tarefa 13); nenhum bloqueia:
     se sobrepõem; o cenário real é PENDING vencido ao lado de CONFIRMED.
   - Testes antigos com timeout de 5 s estouram no render frio sob carga (`week-slot-picker`,
     `week-view`, `week-view.status`, `appointment-form.support`): mesma investigação do Vitest (guia §7.5).
+- **Da Tarefa 12 (2026-12-01), para a Tarefa 13 / passeio manual:**
+  - Timeouts de 5 s de novo sob carga (`holiday-list`, `week-view`, `week-view.status`,
+    `conflict-list`), arquivos diferentes a cada rodada; com `--maxWorkers=2` a suíte do escopo passou
+    inteira. Avaliar `maxWorkers`/`testTimeout` no `vitest.config.ts` junto com a investigação §7.5.
+  - Um 409 com `details.affected: []` mostra o título "Este bloqueio atinge 0 agendamento(s)"; o foco
+    não vai para a mensagem nem para a lista depois do 409.
+  - No 409 do `POST /blocks` direto sem lista válida, o form mostra "Revise antes de confirmar" sem
+    lista (clicar de novo em "Criar bloqueio" refaz a prévia).
 
 ## Decisões do usuário (2026-11-17)
 
