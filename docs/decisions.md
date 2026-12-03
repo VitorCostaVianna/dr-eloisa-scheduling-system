@@ -506,8 +506,7 @@ técnicos ficam para a spec do módulo.
 ## 020 — Modelo de dados e regras do módulo de Agenda e Agendamento (ajusta 006–010, 018, 019)
 
 **Data:** 2026-10-28
-**Status:** Proposta. Vira Aceita quando o usuário aprovar a spec
-`docs/superpowers/specs/2026-10-28-agenda-e-agendamento-design.md`.
+**Status:** Aceita (usuário, 2026-12-03)
 
 **Contexto:** a spec do módulo de Agenda e Agendamento (brainstorm de 28/10, depois da
 reunião da ADR 019) muda decisões tomadas em 24/08, quando as regras da cliente ainda não
@@ -527,7 +526,7 @@ candidatas da `docs/architecture/arquitetura.md` §13.
 - Feriados são **calculados em código** (`feriados(ano)`, pura): nacionais, municipais de
   BH e segunda/terça de Carnaval (spec 9.4, RN-08, RN-09). Sem API externa nem tabela,
   então não dependem de rede e são testáveis; mudança de lei exige mudança de código
-  (raro). Carnaval e a lista de BH ainda precisam de confirmação da cliente (spec §12).
+  (raro). Carnaval e a lista de BH foram confirmados pela cliente em 2026-12-03 (spec §12).
 - `HolidayOverride` (uma data por linha) **desbloqueia** um feriado calculado (RN-46).
   Fica separado de `ScheduleBlock` porque bloqueio subtrai horário e desbloqueio só anula
   o feriado daquela data (spec 6.6).
@@ -642,7 +641,7 @@ precisa ficar sempre ligado por causa dos jobs).
 ## 021 — Camadas no backend: domínio puro, casos de uso, infra e HTTP
 
 **Data:** 2026-10-28
-**Status:** Proposta
+**Status:** Aceita (usuário, 2026-12-03)
 
 **Contexto:** as regras do módulo de Agenda (motor de disponibilidade, feriados, prazos de
 24h, guardas `T1`–`T14`) são muitas e dependem de tempo. Precisam de teste rápido sem banco.
@@ -729,7 +728,7 @@ ESM ou para o Nest 12.
 ## 024 — Modelo de erro com `code` estável
 
 **Data:** 2026-10-28
-**Status:** Proposta
+**Status:** Aceita (usuário, 2026-12-03)
 
 **Contexto:** o front precisa decidir o que mostrar sem interpretar texto, e o fluxo
 público não pode revelar o que a disponibilidade esconde (spec 10.3) nem se um telefone já
@@ -759,7 +758,7 @@ a receita do guia §3.11 (`ErrorCode` no `shared-types`).
 ## 025 — Concorrência: lock consultivo transacional por profissional
 
 **Data:** 2026-10-28
-**Status:** Proposta
+**Status:** Aceita (usuário, 2026-12-03)
 
 **Contexto:** a exclusion constraint (ADR 007, predicado da ADR 020) impede sobreposição
 entre agendamentos, mas não enxerga `ScheduleBlock`, `HolidayOverride`, horário semanal nem
@@ -792,12 +791,21 @@ profissional, custo desprezível no volume da clínica. Um pedido novo nunca rea
 paciente que o expurgo está apagando (CA-3.30). Depois de um erro da constraint a transação está abortada: a lista de conflitos
 do 409 é lida fora dela.
 
+**Emenda (usuário, 2026-12-03):** a remarcação (T9) também pega o lock da agenda, como
+primeira instrução, antes do `FOR UPDATE` da linha. Sem ele, remarcação em corrida com
+bloqueio (RN-43), marcação ou outra remarcação podia terminar em deadlock `40P01` (500),
+reproduzido em teste (`reschedule-lock.int-spec.ts`). Isso substitui, para a remarcação, a
+alternativa rejeitada "lock em toda transição". Aprovar, recusar, cancelar, contato e
+concluído/falta seguem sem o lock; um `40P01` envolvendo contato ou concluído/falta é teórico
+(não reproduzido) e será reavaliado antes do go-live. Alternativa rejeitada: converter o
+`40P01` num aviso de "tente novamente".
+
 ---
 
 ## 026 — Idempotência por comparação com os campos gravados (refina 011)
 
 **Data:** 2026-10-28
-**Status:** Proposta
+**Status:** Aceita (usuário, 2026-12-03)
 
 **Contexto:** a ADR 011 criou `idempotencyKey` mas deixou para o módulo a definição de
 "mesmo pedido". A RN-17 exige a chave no pedido público e na marcação direta, com 422 para
@@ -888,7 +896,7 @@ leitura vira API interna, versionada junto com os eventos em `scheduling/contrac
 ## 029 — Frontend sem Server Actions
 
 **Data:** 2026-10-28
-**Status:** Proposta
+**Status:** Aceita (usuário, 2026-12-03)
 
 **Contexto:** no Next.js 16, Server Actions são endpoints POST públicos
 (`02-guides/server-actions.md`). O painel já autentica pela API (`JwtAuthGuard`, cookies do
@@ -915,7 +923,7 @@ depende de a API estar no ar.
 ## 030 — `class-validator` autoritativo, Zod só no web, `shared-types` com build CJS
 
 **Data:** 2026-10-28
-**Status:** Proposta
+**Status:** Aceita (usuário, 2026-12-03)
 
 **Contexto:** a ADR 013 fixou `ValidationPipe` com `class-validator` na API; a ADR 002 fala
 em compartilhar "DTOs via Zod". O `packages/shared-types` ainda não tem build real, e este
@@ -947,7 +955,7 @@ Resolve o TODO do build do `shared-types`.
 ## 031 — Calendário do painel próprio, edição por formulário antes de arrastar
 
 **Data:** 2026-10-28
-**Status:** Proposta
+**Status:** Aceita (usuário, 2026-12-03)
 
 **Contexto:** o painel mostra a semana no fuso da clínica (não no do navegador, spec 9.1),
 com linhas de 15 min (RN-05), faixas, bloqueios, feriados e destaques (RN-45, RN-46). A spec
@@ -971,7 +979,7 @@ fica para depois do formulário.
 ## 032 — CSRF por `Content-Type` nas mutações da API
 
 **Data:** 2026-10-28
-**Status:** Proposta
+**Status:** Aceita (usuário, 2026-12-03)
 
 **Contexto:** `sameSite: 'lax'` (ADR 018) olha o site (domínio registrável), então o site
 institucional e qualquer `*.draeloisapaiva.com.br` contam como "mesmo site" (spec 10.1, 9.9).
@@ -1042,7 +1050,7 @@ componente descartável. Subir para 30.x só junto com a atualização do Node.
 ## 034 — Dois throttlers nomeados, em memória
 
 **Data:** 2026-10-28
-**Status:** Proposta
+**Status:** Aceita (usuário, 2026-12-03)
 
 **Contexto:** a criação de pedido público tem dois limites na mesma rota, 2/min e 5/hora
 por IP (spec 10.2, CA-3.24). O `ThrottlerModule` atual (ADR 013) só tem o throttler
@@ -1097,7 +1105,7 @@ metadados de numeração envelhecem; ao atualizar, conferir a versão usada pelo
 ## 036 — Pipeline de CI no GitHub Actions, em três camadas
 
 **Data:** 2026-11-12
-**Status:** Proposta
+**Status:** Aceita (usuário, 2026-12-03)
 
 **Contexto:** a regressão do guia §4.8 (8 comandos) era manual, rodava só na máquina de quem
 implementou e o aceite dependia dessa mesma máquina. Já houve falhas que só uma execução
@@ -1155,6 +1163,27 @@ IP em memória). Ao escolher a hospedagem, conferir cabeçalhos próprios do pro
 
 ---
 
+## 038 — Ordem da trilha de auditoria por sequência do banco
+
+**Status:** Aceita (usuário, 2026-12-03).
+
+**Contexto:** `AppointmentEvent.createdAt` usa `CURRENT_TIMESTAMP`, a hora de início da
+transação; em ações concorrentes a trilha podia sair fora de ordem.
+
+**Decisão:** coluna `seq BIGINT` única, preenchida por sequência, é a ordem da trilha. A
+migration foi ajustada à mão para numerar as linhas existentes por `("createdAt","id")`.
+`seq` não sai em resposta HTTP nem em evento.
+
+**Alternativa rejeitada:** gravar a hora pelo relógio da aplicação (empata no mesmo
+milissegundo).
+
+**Consequências:** a ordem vale entre eventos do mesmo agendamento, porque o `INSERT` do
+evento acontece com a linha já travada pela transição. A sequência pode ter buracos
+(transação abortada) e não é ordem de commit entre agendamentos diferentes. `seq` é
+`BigInt` no Prisma: não serializar a linha inteira em JSON.
+
+---
+
 ## Índice rápido
 
 | # | Decisão | Área |
@@ -1178,21 +1207,22 @@ IP em memória). Ao escolher a hospedagem, conferir cabeçalhos próprios do pro
 | 017 | Correções técnicas do módulo Auth (`@nestjs/jwt` pinado em 11.0.2 por ESM, hash SHA-256 do refresh token) | Backend/Segurança |
 | 018 | Trade-offs de segurança/deploy do Auth: logout não revoga access token, `sameSite: 'lax'` exige mesmo domínio registrável, `trust proxy` assume 1 hop | Backend/Segurança |
 | 019 | Regras de agenda da reunião de 28/10: aprovação manual, duração por procedimento, horário semanal, feriados, e-mail obrigatório + lembrete | Negócio |
-| 020 | Modelo do módulo de Agenda: `ScheduleBlock` + feriados calculados + `HolidayOverride`, predicado da constraint, `Patient.email` opcional e telefone E.164, token 256 bits no fragmento, `REJECTED`/`EXPIRED`/`SYSTEM`, auditoria, outbox, expurgo de 7 dias, cookie em `agenda.` (proposta) | Dados/Segurança |
-| 021 | Camadas: `domain/` puro, `application/` dona da transação, `infra/` e `http/` finos (proposta) | Backend |
+| 020 | Modelo do módulo de Agenda: `ScheduleBlock` + feriados calculados + `HolidayOverride`, predicado da constraint, `Patient.email` opcional e telefone E.164, token 256 bits no fragmento, `REJECTED`/`EXPIRED`/`SYSTEM`, auditoria, outbox, expurgo de 7 dias, cookie em `agenda.` | Dados/Segurança |
+| 021 | Camadas: `domain/` puro, `application/` dona da transação, `infra/` e `http/` finos | Backend |
 | 022 | Luxon 3.7.2 num único helper de fuso, `Clock` injetável, dias `YYYY-MM-DD` locais | Backend/Frontend |
 | 023 | `@nestjs/schedule@6.1.3` e `@nestjs/event-emitter@3.1.0` pinados nas linhas CJS | Infra |
-| 024 | Modelo de erro com `code` estável; códigos públicos únicos (`SLOT_UNAVAILABLE`, `BOOKING_NOT_ALLOWED`, `INVALID_LINK`) (proposta) | Backend/Segurança |
-| 025 | Lock consultivo por profissional + `UPDATE` condicional com `now` da aplicação (proposta) | Concorrência |
-| 026 | Idempotência por comparação com campos gravados; ordem honeypot → chave → captcha (proposta) | Backend/Segurança |
+| 024 | Modelo de erro com `code` estável; códigos públicos únicos (`SLOT_UNAVAILABLE`, `BOOKING_NOT_ALLOWED`, `INVALID_LINK`) | Backend/Segurança |
+| 025 | Lock consultivo por profissional + `UPDATE` condicional com `now` da aplicação | Concorrência |
+| 026 | Idempotência por comparação com campos gravados; ordem honeypot → chave → captcha | Backend/Segurança |
 | 027 | E-mail: porta `EmailSender`, outbox com reserva e backoff, templates TS com escape (proposta) | Backend |
 | 028 | `notifications` lê pelo `AppointmentReader`, só de `scheduling/contracts` | Backend |
-| 029 | Frontend sem Server Actions: `apiServer`/`apiFetch`/`publicFetch` (proposta) | Frontend/Segurança |
-| 030 | `class-validator` autoritativo, Zod só no web, `shared-types` com build CJS (proposta) | Backend/Frontend |
-| 031 | Calendário próprio em CSS grid, formulário antes de arrastar (proposta) | Frontend |
-| 032 | CSRF: 415 para mutação com `Content-Type` não JSON (proposta) | Segurança |
+| 029 | Frontend sem Server Actions: `apiServer`/`apiFetch`/`publicFetch` | Frontend/Segurança |
+| 030 | `class-validator` autoritativo, Zod só no web, `shared-types` com build CJS | Backend/Frontend |
+| 031 | Calendário próprio em CSS grid, formulário antes de arrastar | Frontend |
+| 032 | CSRF: 415 para mutação com `Content-Type` não JSON | Segurança |
 | 033 | Infra de teste: `configureApp` compartilhado, Jest unit/int/e2e, Vitest + Playwright, `[CA-x.y]` | Testes |
-| 034 | Throttlers `default` + `hourly` em memória (proposta) | Segurança |
+| 034 | Throttlers `default` + `hourly` em memória | Segurança |
 | 035 | `libphonenumber-js@1.13.11`, a mesma do `class-validator` | Backend |
-| 036 | Pipeline de CI em GitHub Actions, três camadas (proposta) | Infra/Testes |
+| 036 | Pipeline de CI em GitHub Actions, três camadas | Infra/Testes |
 | 037 | Log HTTP sem cookies de sessão nem IP; campos da lista de afetados do bloqueio | Segurança/LGPD |
+| 038 | `AppointmentEvent.seq` ordena a trilha de auditoria | Dados |

@@ -139,10 +139,10 @@ marcados "(removida)"; regras novas recebem número novo, sem renumerar as exist
 - **RN-08 — Feriados bloqueados: "a cidade parou, a clínica fecha" (cliente).** O dia
   inteiro (00:00–24:00 no fuso da clínica) fica sem horário livre para o público em:
   feriados nacionais **(cliente)**; feriados municipais de Belo Horizonte **(cliente)**;
-  segunda e terça de Carnaval **(decisão de design**, a partir de "fecha quando a cidade
-  para" — **confirmar com a cliente**). Lista e cálculo na seção 9.4.
+  segunda e terça de Carnaval **(cliente, confirmado em 2026-12-03)**. Lista e cálculo na
+  seção 9.4.
 - **RN-09 — O que não é feriado.** Quarta-feira de Cinzas (meio expediente em BH) não
-  bloqueia **(decisão de design)**. Qualquer outro dia de folga é um bloqueio manual.
+  bloqueia **(cliente, confirmado em 2026-12-03)**. Qualquer outro dia de folga é um bloqueio manual.
 
 ### 4.2 Pedido online (paciente, sem login)
 
@@ -585,6 +585,7 @@ model AppointmentEvent {
   toStartAt     DateTime?          @db.Timestamptz(3)
   toEndAt       DateTime?          @db.Timestamptz(3)
   createdAt     DateTime           @default(now()) @db.Timestamptz(3)
+  seq           BigInt             @unique @default(autoincrement()) // ordem da trilha (ADR 038)
 
   @@index([appointmentId])
 }
@@ -1167,11 +1168,10 @@ ar (portão acima).
 - **Nacionais (cliente):** 01/01, 21/04 (Tiradentes; também data magna de MG), 01/05,
   07/09, 12/10, 02/11, 15/11, 20/11 (Consciência Negra, Lei 14.759/2023), 25/12.
 - **Municipais de BH (cliente):** Sexta-feira da Paixão (Páscoa − 2), Corpus Christi
-  (Páscoa + 60), 15/08 (Assunção de Nossa Senhora), 08/12 (Imaculada Conceição). É a lista
-  conhecida para BH; **confirmar no decreto anual de feriados e pontos facultativos da
-  Prefeitura de Belo Horizonte** antes da fatia 1 fechar. 12/12 (aniversário da cidade)
+  (Páscoa + 60), 15/08 (Assunção de Nossa Senhora), 08/12 (Imaculada Conceição). Lista
+  confirmada pela cliente em 2026-12-03 (não conferida contra decreto da Prefeitura). 12/12 (aniversário da cidade)
   não é feriado. MG não tem feriado estadual além de 21/04.
-- **Carnaval (decisão de design, confirmar com a cliente):** segunda (Páscoa − 48) e terça
+- **Carnaval (cliente, confirmado em 2026-12-03):** segunda (Páscoa − 48) e terça
   (Páscoa − 47). Em BH são ponto facultativo, não feriado legal, mas "a cidade para".
   Quarta-feira de Cinzas não entra (RN-09).
 - Páscoa pelo algoritmo de Meeus/Jones/Butcher (gregoriano). Testes cobrem anos bissextos
@@ -1429,9 +1429,8 @@ Encerrados perdem a trilha no expurgo (9.8). Bloqueios e desbloqueios guardam
 
 1. **Lista de procedimentos e durações** (a cliente vai enviar). Se vier um procedimento de
    45 min, cadastrar como 30 ou 60 (RN-05 só aceita 30/60/90)?
-2. **Carnaval:** a cliente confirma que fecha na segunda e na terça de Carnaval (e abre na
-   Quarta de Cinzas)? E a lista de feriados municipais de BH (9.4) bate com o que ela
-   pratica?
+2. **Carnaval e feriados de BH: respondida (cliente, 2026-12-03).** Fecha na segunda e na
+   terça de Carnaval, abre na Quarta de Cinzas, e a lista municipal da 9.4 está certa.
 3. **Aviso de privacidade:** quem redige o texto (a cliente/contador/advogado, ou o Vitor
    a partir de um modelo para ela aprovar)?
 4. **Retenção de consultas confirmadas, realizadas e faltas** (e dos pacientes delas):
