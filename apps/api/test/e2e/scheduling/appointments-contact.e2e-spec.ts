@@ -329,6 +329,52 @@ describe('Editar contato e observação (e2e)', () => {
       },
     );
 
+    it('notes com 500 caracteres → 200, gravado inteiro', async () => {
+      // Dado
+      const a = await futureConfirmed();
+      const notes = 'a'.repeat(500);
+      // Quando
+      const res = await editContact(a.id, { notes });
+      // Então
+      expect(res.status).toBe(200);
+      expect(res.body.notes).toBe(notes);
+      expect((await rowOf(a.id)).notes).toBe(notes);
+    });
+
+    it('notes com 501 caracteres → 400 VALIDATION_FAILED fields [notes], inalterado e sem evento', async () => {
+      // Dado
+      const a = await futureConfirmed();
+      const before = await rowOf(a.id);
+      const eventsBefore = await ctx.prisma.appointmentEvent.count();
+      // Quando
+      const res = await editContact(a.id, { notes: 'a'.repeat(501) });
+      // Então
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('VALIDATION_FAILED');
+      expect(res.body.details.fields).toEqual(['notes']);
+      expect(await rowOf(a.id)).toEqual(before);
+      expect(await ctx.prisma.appointmentEvent.count()).toBe(eventsBefore);
+    });
+
+    // professionalId nunca vem do cliente (forbidNonWhitelisted).
+    it('corpo com professionalId → 400 VALIDATION_FAILED só com esse campo, inalterado e sem evento', async () => {
+      // Dado
+      const a = await futureConfirmed();
+      const before = await rowOf(a.id);
+      const eventsBefore = await ctx.prisma.appointmentEvent.count();
+      // Quando
+      const res = await editContact(a.id, {
+        contactName: 'Maria Souza',
+        professionalId: randomUUID(),
+      });
+      // Então
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('VALIDATION_FAILED');
+      expect(res.body.details.fields).toEqual(['professionalId']);
+      expect(await rowOf(a.id)).toEqual(before);
+      expect(await ctx.prisma.appointmentEvent.count()).toBe(eventsBefore);
+    });
+
     // Decisão 3: a observação aceita quebra de linha (CRLF normalizado para LF).
     it('notes com quebra de linha → 200, CRLF gravado como LF', async () => {
       // Dado

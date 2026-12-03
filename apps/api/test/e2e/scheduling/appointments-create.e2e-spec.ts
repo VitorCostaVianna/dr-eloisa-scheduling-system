@@ -330,6 +330,65 @@ describe('Marcação direta, prévia e busca de paciente (e2e)', () => {
       });
       expect(row.notes).toBe('linha 1\nlinha 2\nlinha 3');
     });
+
+    it('notes com 500 caracteres → 201, gravado inteiro', async () => {
+      const notes = 'a'.repeat(500);
+      const res = await create({
+        idempotencyKey: randomUUID(),
+        startAt: iso('2026-11-09 10:00'),
+        name: 'Maria',
+        phone: '(11) 98888-7777',
+        notes,
+        notifyPatient: false,
+      });
+      expect(res.status).toBe(201);
+      expect(res.body.notes).toBe(notes);
+      const row = await ctx.prisma.appointment.findUniqueOrThrow({
+        where: { id: res.body.id },
+      });
+      expect(row.notes).toBe(notes);
+    });
+
+    it('notes com 501 caracteres → 400 VALIDATION_FAILED fields [notes], nada criado', async () => {
+      const appointmentsBefore = await ctx.prisma.appointment.count();
+      const patientsBefore = await ctx.prisma.patient.count();
+      const res = await create({
+        idempotencyKey: randomUUID(),
+        startAt: iso('2026-11-09 10:00'),
+        name: 'Maria',
+        phone: '(11) 98888-7777',
+        notes: 'a'.repeat(501),
+        notifyPatient: false,
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('VALIDATION_FAILED');
+      expect(res.body.details.fields).toEqual(['notes']);
+      expect(await ctx.prisma.appointment.count()).toBe(appointmentsBefore);
+      expect(await ctx.prisma.patient.count()).toBe(patientsBefore);
+    });
+  });
+
+  describe('[RN-30] professionalId nunca vem do cliente (prévia e busca)', () => {
+    it('POST /appointments/preview com professionalId → 400 VALIDATION_FAILED só com esse campo', async () => {
+      const res = await preview({
+        startAt: iso('2026-11-09 10:00'),
+        durationMinutes: 30,
+        professionalId: randomUUID(),
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('VALIDATION_FAILED');
+      expect(res.body.details.fields).toEqual(['professionalId']);
+    });
+
+    it('POST /patients/lookup com professionalId → 400 VALIDATION_FAILED só com esse campo', async () => {
+      const res = await lookup({
+        phone: '(11) 98888-7777',
+        professionalId: randomUUID(),
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('VALIDATION_FAILED');
+      expect(res.body.details.fields).toEqual(['professionalId']);
+    });
   });
 
   describe('[RN-15] deduplicação por telefone', () => {

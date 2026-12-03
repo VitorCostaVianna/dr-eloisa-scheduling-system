@@ -16,7 +16,19 @@ import { SchedulingModule } from './scheduling/scheduling.module';
       pinoHttp: {
         // nunca logar corpo bruto de requests com senha/token — cada módulo que
         // expuser rota sensível deve redigir explicitamente esses campos.
-        redact: ['req.headers.authorization', 'req.headers.cookie'],
+        // set-cookie da resposta carrega os tokens de sessão (login e refresh).
+        // IP do cliente é dado pessoal: sai do log o endereço/porta do socket e os
+        // headers de proxy. O rate limit lê o request, não o log, e não é afetado.
+        redact: [
+          'req.headers.authorization',
+          'req.headers.cookie',
+          'res.headers["set-cookie"]',
+          'req.remoteAddress',
+          'req.remotePort',
+          'req.headers["x-forwarded-for"]',
+          'req.headers["x-real-ip"]',
+          'req.headers.forwarded',
+        ],
       },
     }),
     ThrottlerModule.forRoot([{ ttl: 60000, limit: 100 }]),

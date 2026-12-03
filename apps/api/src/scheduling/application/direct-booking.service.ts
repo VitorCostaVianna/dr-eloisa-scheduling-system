@@ -264,19 +264,21 @@ export class DirectBookingService {
       input.idempotencyKey,
     );
     if (!found) return null;
+    // O telefone só serve à comparação; o registro devolvido não o carrega.
+    const { patientPhone, ...appointment } = found;
     const same =
       found.startAt.getTime() === input.startAt.getTime() &&
       (input.endAt === null ||
         found.endAt.getTime() === input.endAt.getTime()) &&
       found.serviceId === input.serviceId &&
-      found.patientPhone === input.phone &&
+      patientPhone === input.phone &&
       found.contactName === input.name &&
       found.contactEmail === input.email &&
       found.notes === input.notes;
     if (!same) throw new DomainError('IDEMPOTENCY_KEY_REUSED');
-    const patient = await this.patients.findByPhone(db, found.patientPhone);
+    const patient = await this.patients.findByPhone(db, patientPhone);
     if (!patient) throw new Error('Paciente do agendamento não encontrado');
-    return { appointment: found, patient, auditEventId: null };
+    return { appointment, patient, auditEventId: null };
   }
 
   private async overlapError(

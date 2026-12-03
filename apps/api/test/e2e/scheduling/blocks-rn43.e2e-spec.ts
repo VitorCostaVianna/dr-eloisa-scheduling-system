@@ -106,6 +106,22 @@ describe('Bloqueio sobre agendamentos (e2e)', () => {
   };
 
   describe('[RN-43] bloqueio sobre agendamentos', () => {
+    // professionalId nunca vem do cliente (forbidNonWhitelisted).
+    it('POST /blocks/preview com professionalId → 400 VALIDATION_FAILED só com esse campo, nada gravado', async () => {
+      // Dado
+      const blocksBefore = await ctx.prisma.scheduleBlock.count();
+      // Quando
+      const res = await preview({
+        ...TUESDAY_BLOCK,
+        professionalId: randomUUID(),
+      });
+      // Então
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('VALIDATION_FAILED');
+      expect(res.body.details.fields).toEqual(['professionalId']);
+      expect(await ctx.prisma.scheduleBlock.count()).toBe(blocksBefore);
+    });
+
     // CA-2.11: Dado três CONFIRMED futuros na terça 10/11 à tarde (A, B, C), quando ela cria
     // um bloqueio 13:30–16:30 na terça, então a prévia lista A, B e C com todos marcados para
     // cancelar. Ao confirmar sem mudar nada, os três ficam CANCELLED, cancelReason = BLOCK, e
