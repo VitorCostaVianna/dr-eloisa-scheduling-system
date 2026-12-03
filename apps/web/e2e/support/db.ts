@@ -174,8 +174,8 @@ export function deleteAppointmentsByContactName(contactName: string): void {
   });
 }
 
-// Bloqueio e desbloqueio de feriado direto no banco: a semana do CA-2.15 (16/11/2026) pode
-// estar no passado, e a tela/API não servem para montar esse cenário. Mesmo padrão do
+// Bloqueio e desbloqueio de feriado direto no banco: os testes montam semanas fixas (ex.: a do
+// CA-2.15) sem depender das validações da tela/API. Mesmo padrão do
 // insertAppointment (roda no apps/api; parâmetros por variável de ambiente).
 const SCHEDULE_FIXTURE_SCRIPT = `
 const { PrismaClient } = require('@prisma/client');
