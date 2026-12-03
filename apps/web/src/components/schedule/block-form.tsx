@@ -1,19 +1,21 @@
 'use client';
 
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   BLOCK_REASON_MAX,
   blockFormSchema,
+  type AffectedAppointmentDto,
   type CreateBlockRequest,
 } from '@sistema-agendamento/shared-types';
 import { apiFetch } from '@/lib/api-client';
-import { DEFAULT_ERROR_MESSAGE, readApiError } from '@/lib/api-errors';
+import { DEFAULT_ERROR_MESSAGE, messageFor, parseErrorCode, readApiError } from '@/lib/api-errors';
 import { clinicLocalToIso } from '@/lib/clinic-time';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { BlockPreviewDialog, parseAffectedList } from './block-preview-dialog';
 
 export interface BlockFormProps {
   /** Chamado após criar o bloqueio (antes do router.refresh()). */
@@ -46,6 +48,15 @@ export function BlockForm({ onDone }: BlockFormProps) {
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [preview, setPreview] = useState<{
+    request: CreateBlockRequest;
+    affected: AffectedAppointmentDto[];
+    error: string | null;
+  } | null>(null);
+  // Cada prévia monta um diálogo novo (estado limpo), mesmo se a anterior não desmontou.
+  const [previewKey, setPreviewKey] = useState(0);
+  // `submitting` só desabilita no próximo render; o ref barra o 2º envio do mesmo tick.
+  const inFlight = useRef(false);
 
   function buildCandidate(): { value: unknown } | { missing: string } {
     const trimmed = reason.trim();
@@ -84,9 +95,12 @@ export function BlockForm({ onDone }: BlockFormProps) {
       setError(parsed.error.issues[0]?.message ?? INVALID_FORM);
       return;
     }
+    if (inFlight.current) return;
+    inFlight.current = true;
     setSubmitting(true);
     try {
-      const res = await apiFetch('/blocks', {
+      // RN-43: a prévia diz quem o bloqueio atinge antes de criar.
+      const res = await apiFetch('/blocks/preview', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(parsed.data),
@@ -95,14 +109,72 @@ export function BlockForm({ onDone }: BlockFormProps) {
         setError((await readApiError(res)).message);
         return;
       }
-      setReason('');
-      onDone?.();
-      router.refresh();
+      const affected = parseAffectedList(
+        ((await res.json()) as { affected?: unknown } | null)?.affected,
+      );
+      if (!affected) {
+        setError(DEFAULT_ERROR_MESSAGE);
+        return;
+      }
+      if (affected.length > 0) {
+        openPreview(parsed.data, affected, null);
+        return;
+      }
+      // Ninguém atingido: cria direto, declarando a lista vazia que a prévia mostrou.
+      const created = await apiFetch('/blocks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...parsed.data, affectedIds: [], keepIds: [] }),
+      });
+      if (!created.ok) {
+        await onDirectCreateFailed(created, parsed.data);
+        return;
+      }
+      finish();
     } catch {
       setError(DEFAULT_ERROR_MESSAGE);
     } finally {
+      inFlight.current = false;
       setSubmitting(false);
     }
+  }
+
+  function openPreview(
+    request: CreateBlockRequest,
+    affected: AffectedAppointmentDto[],
+    previewError: string | null,
+  ) {
+    setPreviewKey((k) => k + 1);
+    setPreview({ request, affected, error: previewError });
+  }
+
+  /** Prévia vazia, mas alguém foi marcado no intervalo: mostra quem (RN-43), em vez de só avisar. */
+  async function onDirectCreateFailed(res: Response, request: CreateBlockRequest) {
+    let body: unknown;
+    try {
+      body = await res.json();
+    } catch {
+      setError(DEFAULT_ERROR_MESSAGE);
+      return;
+    }
+    const code = parseErrorCode(body);
+    if (code === 'BLOCK_AFFECTED_CHANGED') {
+      const fresh = parseAffectedList(
+        (body as { details?: { affected?: unknown } }).details?.affected,
+      );
+      if (fresh && fresh.length > 0) {
+        openPreview(request, fresh, messageFor(code));
+        return;
+      }
+    }
+    setError(messageFor(code));
+  }
+
+  function finish() {
+    setPreview(null);
+    setReason('');
+    onDone?.();
+    router.refresh();
   }
 
   const id = (suffix: string) => `${uid}-${suffix}`;
@@ -203,6 +275,17 @@ export function BlockForm({ onDone }: BlockFormProps) {
         <Alert variant="destructive" className="basis-full">
           <AlertDescription>{error}</AlertDescription>
         </Alert>
+      )}
+      {preview && (
+        <BlockPreviewDialog
+          key={previewKey}
+          open
+          initialError={preview.error}
+          request={preview.request}
+          affected={preview.affected}
+          onClose={() => setPreview(null)}
+          onDone={finish}
+        />
       )}
     </form>
   );

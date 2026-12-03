@@ -11,9 +11,18 @@ const MESSAGES: Record<ErrorCode, string> = {
   INVALID_DURATION: 'A duração deve ser um múltiplo de 15 minutos, dentro do limite permitido.',
   PROCEDURE_INACTIVE: 'Esse procedimento está inativo.',
   NOT_A_HOLIDAY: 'Esse dia não é um feriado.',
+  APPOINTMENT_OVERLAP: 'Esse horário conflita com outro agendamento.',
+  INVALID_STATE: 'Esse agendamento mudou enquanto você editava. Atualize a agenda.',
+  BLOCK_AFFECTED_CHANGED: 'A lista de agendamentos afetados mudou. Revise antes de confirmar.',
+  IDEMPOTENCY_KEY_REUSED: 'Esse envio já foi usado com outros dados. Recarregue o formulário.',
+  START_IN_PAST: 'Não é possível marcar ou mover para um horário que já passou.',
+  ALREADY_STARTED: 'Esse atendimento já começou; a ação não está mais disponível.',
+  OUTCOME_TOO_EARLY: 'Só dá para marcar concluído ou falta depois do início.',
+  INVALID_KEEP_IDS: 'Seleção de agendamentos a manter inválida. Abra a prévia de novo.',
+  BLOCK_TOO_MANY_AFFECTED: 'Esse bloqueio afeta agendamentos demais. Divida-o em períodos menores.',
 };
 
-/** Mensagem pt-BR para cada ErrorCode da fatia 1; desconhecido/ausente -> DEFAULT_ERROR_MESSAGE. */
+/** Mensagem pt-BR para cada ErrorCode; desconhecido/ausente -> DEFAULT_ERROR_MESSAGE. */
 export function messageFor(code: string | undefined): string {
   if (code !== undefined && Object.hasOwn(MESSAGES, code)) return MESSAGES[code as ErrorCode];
   return DEFAULT_ERROR_MESSAGE;

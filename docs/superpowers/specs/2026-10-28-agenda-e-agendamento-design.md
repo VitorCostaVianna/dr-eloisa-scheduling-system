@@ -299,6 +299,10 @@ marcados "(removida)"; regras novas recebem número novo, sem renumerar as exist
     muda.
   - Agendamento em andamento (`startAt ≤ agora < endAt`) não é afetado: não aparece na
     lista e não é cancelado **(decisão de design)**. Agendamentos já passados também não.
+  - Limite: um bloqueio afeta no máximo **200** agendamentos. Acima disso a prévia responde
+    422 `BLOCK_TOO_MANY_AFFECTED` e orienta dividir o bloqueio em períodos menores; a
+    confirmação também recusa (mesmo código) e `affectedIds`/`keepIds` aceitam até 200 ids
+    **(decisão de design)**.
 - **RN-44 — Apagar bloqueio não ressuscita nada (decisão de design).** Agendamentos
   cancelados pelo bloqueio continuam cancelados.
 - **RN-45 — Horário semanal editável (decisão de design, baixa prioridade).** Se for
@@ -572,7 +576,7 @@ model AppointmentEvent {
   id            String             @id @default(uuid())
   appointment   Appointment        @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
   appointmentId String
-  type          String             // requested, confirmed, rejected, cancelled, expired, rescheduled, contact_updated, completed, no_show
+  type          AppointmentEventType  // REQUESTED, CONFIRMED, REJECTED, CANCELLED, EXPIRED, RESCHEDULED, CONTACT_UPDATED, COMPLETED, NO_SHOW (enum Prisma, como no schema)
   actor         CancelledBy        // PATIENT | DENTIST | SYSTEM (reaproveita o enum; renomear para Actor é aceitável)
   fromStatus    AppointmentStatus?
   toStatus      AppointmentStatus
@@ -808,7 +812,7 @@ Nenhuma rota pública nova.
 - **CA-2.5** Dado segunda 09/11, quando ela marca às 11:30 (almoço), às 07:00, às 17:30, num
   sábado, em 20/11 (feriado) ou dentro de um bloqueio, então é aceito (encaixe, RN-34) e a
   tela mostrou o aviso correspondente antes de salvar.
-- **CA-2.6** Dado um `CONFIRMED` 09:00–09:30, quando ela o arrasta para 15:00, então ele
+- **CA-2.6** Dado um `CONFIRMED` 09:00–09:30, quando ela o move para 15:00, então ele
   fica 15:00–15:30, continua `CONFIRMED`, e há exatamente um `AppointmentEvent`
   `rescheduled` com início/fim de antes e depois. Dado que ela só estica para 15:00–16:15,
   então o evento é o mesmo tipo `rescheduled`.
@@ -850,6 +854,9 @@ Nenhuma rota pública nova.
 - **CA-2.18** Dado um `CONFIRMED` futuro, quando ela corrige `contactName` e `notes`, então
   os valores mudam, o `Patient` não muda, existe um `AppointmentEvent` `contact_updated`
   (sem os valores) e nenhum e-mail é gerado.
+- **CA-2.22** Dado um bloqueio que intersecta 201 agendamentos `CONFIRMED` futuros, quando
+  ela pede a prévia ou confirma, então a resposta é 422 `BLOCK_TOO_MANY_AFFECTED`, nenhum
+  bloqueio é criado e nenhum agendamento muda; com exatamente 200, a prévia lista os 200.
 - **CA-2.19** Dado um `CONFIRMED` futuro sem e-mail, quando ela inclui `maria@x.com`, então
   `cancellationToken` passa a existir e nenhum e-mail é enviado nesse momento; na fatia 4,
   o próximo e-mail (ex.: remarcação com aviso, lembrete) vai para `maria@x.com` com o link.
@@ -860,6 +867,12 @@ Nenhuma rota pública nova.
   ou observação, então 422 `ALREADY_STARTED` (já iniciado) ou 409 `INVALID_STATE`
   (encerrado) **(decisão de design)**. Dado o corpo da edição com campo `phone`, então 400
   (`forbidNonWhitelisted`).
+- **CA-2.23** Dado uma semana sem agendamento fora de 07:00–19:00, então a grade semanal vai
+  das 07:00 às 19:00. Dado nela um encaixe (RN-34) 06:30–07:00 ou 19:00–19:45, então a grade
+  daquela semana estica, em horas cheias, até conter o agendamento inteiro (06:00 e 20:00,
+  nos exemplos) e ele aparece na posição do seu horário **(usuário, 2026-12-02)**.
+- **CA-2.24** Dado um feriado fechado, então o dia não mostra as faixas de atendimento. Dado
+  que ela desbloqueia o feriado (RN-46), então as faixas aparecem **(usuário, 2026-12-02)**.
 
 ### Fatia 3 — Pedido online
 

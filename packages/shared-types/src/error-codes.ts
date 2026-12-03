@@ -1,4 +1,4 @@
-// Só os códigos da fatia 1; as fatias seguintes acrescentam (arquitetura §2.5).
+// Códigos das fatias 1 e 2; as fatias seguintes acrescentam (arquitetura §2.5).
 export type ErrorCode =
   | 'VALIDATION_FAILED'
   | 'NOT_FOUND'
@@ -6,7 +6,16 @@ export type ErrorCode =
   | 'PROCEDURE_NAME_TAKEN'
   | 'INVALID_DURATION'
   | 'PROCEDURE_INACTIVE'
-  | 'NOT_A_HOLIDAY';
+  | 'NOT_A_HOLIDAY'
+  | 'APPOINTMENT_OVERLAP'
+  | 'INVALID_STATE'
+  | 'BLOCK_AFFECTED_CHANGED'
+  | 'IDEMPOTENCY_KEY_REUSED'
+  | 'START_IN_PAST'
+  | 'ALREADY_STARTED'
+  | 'OUTCOME_TOO_EARLY'
+  | 'INVALID_KEEP_IDS'
+  | 'BLOCK_TOO_MANY_AFFECTED';
 
 export interface ApiErrorBody {
   statusCode: number;

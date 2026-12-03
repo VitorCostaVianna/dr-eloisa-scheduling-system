@@ -13,6 +13,15 @@ function setField(label: string, value: string) {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 }
 
+/** RN-43 (Tarefa 12): o envio é prévia sem afetados -> POST /blocks 201. */
+function routeBlocks() {
+  fetchMock.mockImplementation(async (url: string) =>
+    new URL(url).pathname === '/blocks/preview'
+      ? new Response(JSON.stringify({ startAt: '', endAt: '', affected: [] }), { status: 200 })
+      : new Response(JSON.stringify({ id: 'b1' }), { status: 201 }),
+  );
+}
+
 beforeEach(() => {
   refresh.mockReset();
   fetchMock.mockReset();
@@ -25,8 +34,8 @@ afterEach(() => {
 
 describe('[RN-42] BlockForm - período em dias diferentes', () => {
   it('[W] sexta 16:00 até sábado 09:00 envia startAt/endAt de cada data', async () => {
-    // Dado a API respondendo 201
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({ id: 'b1' }), { status: 201 }));
+    // Dado a prévia sem afetados e a API respondendo 201
+    routeBlocks();
     const user = userEvent.setup();
     render(<BlockForm />);
     await user.click(screen.getByRole('radio', { name: 'Período' }));
@@ -38,11 +47,15 @@ describe('[RN-42] BlockForm - período em dias diferentes', () => {
     await user.click(screen.getByRole('button', { name: 'Criar bloqueio' }));
     // Então
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(JSON.parse(init.body as string)).toEqual({
+    const post = (fetchMock.mock.calls as [string, RequestInit][]).find(
+      ([url]) => new URL(url).pathname === '/blocks',
+    );
+    expect(JSON.parse(post![1].body as string)).toEqual({
       kind: 'PERIOD',
       startAt: clinicLocalToIso('2026-11-13', '16:00'),
       endAt: clinicLocalToIso('2026-11-14', '09:00'),
+      affectedIds: [],
+      keepIds: [],
     });
   });
 
@@ -65,8 +78,7 @@ describe('[RN-42] BlockForm - período em dias diferentes', () => {
   });
 
   it('[W] sem mexer na data de fim, ela acompanha a data de início', async () => {
-    // Dado a API respondendo 201 e só "Data" preenchida
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({ id: 'b1' }), { status: 201 }));
+    // Dado só "Data" preenchida
     const user = userEvent.setup();
     render(<BlockForm />);
     await user.click(screen.getByRole('radio', { name: 'Período' }));

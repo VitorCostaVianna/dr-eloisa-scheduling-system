@@ -1,13 +1,17 @@
 import {
+  ArrayMaxSize,
+  IsArray,
   IsIn,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   ValidateIf,
 } from 'class-validator';
 import {
   BLOCK_REASON_MAX,
   CreateBlockRequest,
+  MAX_BLOCK_AFFECTED,
 } from '@sistema-agendamento/shared-types';
 import { IsIsoInstant } from '../../../common/validation/is-iso-instant';
 import { IsLocalDate } from '../../../common/validation/is-local-date';
@@ -43,4 +47,17 @@ export class CreateBlockDto {
   @MaxLength(BLOCK_REASON_MAX)
   @NoControlChars()
   reason?: string;
+
+  // RN-43: só a confirmação usa; a prévia ignora.
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_BLOCK_AFFECTED)
+  @IsUUID('4', { each: true })
+  affectedIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_BLOCK_AFFECTED)
+  @IsUUID('4', { each: true })
+  keepIds?: string[];
 }

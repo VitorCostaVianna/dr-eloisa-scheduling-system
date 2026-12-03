@@ -3,9 +3,16 @@ import type {
   CalendarAppointmentDto,
   CalendarResponse,
 } from "@sistema-agendamento/shared-types";
-import { addDays, formatClinicDate, formatClinicTime } from "@/lib/clinic-time";
+import { addDays, formatClinicDate, formatTimeRange } from "@/lib/clinic-time";
 import { buttonVariants } from "@/components/ui/button";
-import { layoutWeek, SLOT_MINUTES, type PositionedItem } from "./week-layout";
+import {
+  gridBounds,
+  layoutWeek,
+  SLOT_MINUTES,
+  type PositionedItem,
+} from "./week-layout";
+import { AppointmentBlockTrigger } from "./appointment-block-trigger";
+import { WeekSlotPicker } from "./week-slot-picker";
 
 export interface WeekViewProps {
   calendar: CalendarResponse;
@@ -13,11 +20,7 @@ export interface WeekViewProps {
   weekStart: string;
 }
 
-const FIRST_MINUTE = 7 * 60;
-const LAST_MINUTE = 19 * 60;
-const SLOT_COUNT = (LAST_MINUTE - FIRST_MINUTE) / SLOT_MINUTES;
 const SLOT_REM = 1.25;
-const ROWS = `repeat(${SLOT_COUNT}, ${SLOT_REM}rem)`;
 
 const STATUS_STYLE: Record<CalendarAppointmentDto["status"], string> = {
   PENDING: "border-dashed border-amber-500 bg-amber-50 text-amber-950",
@@ -47,17 +50,28 @@ const rowOf = (item: PositionedItem) => ({
   gridRow: `${item.topSlot + 1} / span ${item.spanSlots}`,
 });
 
-/** Somente leitura: sem estado nem handlers, então é Server Component; a navegação são links. */
+/**
+ * Sem estado nem handlers, então é Server Component; a navegação são links. O clique na grade
+ * fica no WeekSlotPicker (client) e o clique num agendamento no AppointmentBlockTrigger (client);
+ * os dois só agem dentro do AppointmentDialogProvider.
+ */
 export function WeekView({ calendar, weekStart }: WeekViewProps) {
+  const { firstMinute, lastMinute } = gridBounds(calendar);
+  const rows = `repeat(${(lastMinute - firstMinute) / SLOT_MINUTES}, ${SLOT_REM}rem)`;
   const { bands, blocks, appointments } = layoutWeek(calendar, {
-    firstMinute: FIRST_MINUTE,
-    lastMinute: LAST_MINUTE,
+    firstMinute,
+    lastMinute,
+  });
+  // Feriado fechado não tem atendimento, embora a API mande as faixas (CA-2.24).
+  const openBands = bands.filter((b) => {
+    const { holiday } = calendar.days[b.dayIndex];
+    return !holiday || holiday.overridden;
   });
   const appointmentById = new Map(calendar.appointments.map((a) => [a.id, a]));
   const blockById = new Map(calendar.blocks.map((b) => [b.id, b]));
   const hours = Array.from(
-    { length: (LAST_MINUTE - FIRST_MINUTE) / 60 },
-    (_, i) => FIRST_MINUTE / 60 + i,
+    { length: (lastMinute - firstMinute) / 60 },
+    (_, i) => firstMinute / 60 + i,
   );
   const linkClass = buttonVariants({ variant: "outline", size: "sm" });
 
@@ -89,13 +103,14 @@ export function WeekView({ calendar, weekStart }: WeekViewProps) {
               </span>
               {day.holiday && (
                 <span className="text-xs text-muted-foreground">
-                  {`${day.holiday.name} — ${day.holiday.overridden ? "atendendo" : "fechado"}`}
+                  {/* "— atendendo" é o texto do CA-1.23; "(desbloqueado)" deixa explícito o desbloqueio (CA-2.15). */}
+                  {`${day.holiday.name} — ${day.holiday.overridden ? "atendendo (desbloqueado)" : "fechado"}`}
                 </span>
               )}
             </div>
           ))}
 
-          <div className="grid" style={{ gridTemplateRows: ROWS }}>
+          <div className="grid" style={{ gridTemplateRows: rows }}>
             {hours.map((h, i) => (
               <span
                 key={h}
@@ -107,91 +122,115 @@ export function WeekView({ calendar, weekStart }: WeekViewProps) {
             ))}
           </div>
           {calendar.days.map((day, dayIndex) => (
-            <div
-              key={day.date}
-              role="list"
-              aria-labelledby={day.date}
-              className="grid rounded border bg-background"
-              style={{
-                gridTemplateRows: ROWS,
-                gridTemplateColumns: "minmax(0,1fr)",
-              }}
-            >
-              {bands
-                .filter((b) => b.dayIndex === dayIndex)
-                .map((b) => (
-                  <div
-                    key={b.id}
-                    className="bg-sky-50"
-                    style={rowOf(b)}
-                    aria-hidden="true"
-                  />
-                ))}
-              {blocks
-                .filter((b) => b.dayIndex === dayIndex)
-                .map((b, i) => {
-                  const reason = blockById.get(b.id)?.reason;
-                  return (
+            // O wrapper relativo hospeda o slot picker (Client Component) ao lado da lista,
+            // sem mudar os filhos da coluna nem tornar a WeekView client.
+            <div key={day.date} className="relative">
+              <div
+                role="list"
+                aria-labelledby={day.date}
+                className="grid rounded border bg-background"
+                style={{
+                  gridTemplateRows: rows,
+                  gridTemplateColumns: "minmax(0,1fr)",
+                }}
+              >
+                {openBands
+                  .filter((b) => b.dayIndex === dayIndex)
+                  .map((b) => (
                     <div
-                      key={`${b.id}-${i}`}
-                      role="listitem"
-                      className="overflow-hidden px-1 text-xs text-slate-700"
-                      style={{ ...rowOf(b), backgroundImage: HATCH }}
-                    >
-                      Bloqueado{reason ? `: ${reason}` : ""}
-                    </div>
-                  );
-                })}
-              {appointments
-                .filter((a) => a.dayIndex === dayIndex)
-                .map((a, i) => {
-                  const dto = appointmentById.get(a.id);
-                  if (!dto) return null;
-                  return (
-                    <div
-                      key={`${a.id}-${i}`}
-                      role="listitem"
-                      data-status={dto.status}
-                      className={`z-10 m-px flex min-w-0 flex-col overflow-hidden rounded border px-1 text-xs leading-4 ${STATUS_STYLE[dto.status]}`}
-                      style={rowOf(a)}
-                    >
-                      <span className="flex min-w-0 items-center gap-1">
-                        <span className="shrink-0 font-medium">
-                          {formatClinicTime(dto.startAt)}
-                        </span>
-                        <span className="sr-only">
-                          {STATUS_LABEL[dto.status]}
-                        </span>
-                        {dto.onHoliday && (
-                          <span className="min-w-0 truncate font-semibold">
-                            em feriado
+                      key={b.id}
+                      data-kind="working-hours"
+                      className="bg-sky-50"
+                      style={rowOf(b)}
+                      aria-hidden="true"
+                    />
+                  ))}
+                {blocks
+                  .filter((b) => b.dayIndex === dayIndex)
+                  .map((b, i) => {
+                    const reason = blockById.get(b.id)?.reason;
+                    return (
+                      <div
+                        key={`${b.id}-${i}`}
+                        role="listitem"
+                        className="overflow-hidden px-1 text-xs text-slate-700"
+                        style={{ ...rowOf(b), backgroundImage: HATCH }}
+                      >
+                        Bloqueado{reason ? `: ${reason}` : ""}
+                      </div>
+                    );
+                  })}
+                {appointments
+                  .filter((a) => a.dayIndex === dayIndex)
+                  .map((a, i) => {
+                    const dto = appointmentById.get(a.id);
+                    if (!dto) return null;
+                    return (
+                      <div
+                        key={`${a.id}-${i}`}
+                        role="listitem"
+                        data-status={dto.status}
+                        data-appointment-id={dto.id}
+                        className={`relative z-10 m-px flex min-w-0 flex-col overflow-hidden rounded border px-1 text-xs leading-4 ${STATUS_STYLE[dto.status]}`}
+                        style={rowOf(a)}
+                      >
+                        {/* Um agendamento de 30 min tem altura para duas linhas, e a coluna chega a
+                          ~6rem úteis (grid em 52rem). Por isso as linhas não quebram e cada uma
+                          define quem cede espaço: na 1ª o horário fica inteiro e o "Pendente"
+                          trunca (a borda tracejada também marca o pendente); na 2ª os selos de
+                          RN-45/RN-46 vêm primeiro e ficam inteiros, e nome e procedimento truncam
+                          (o nome completo fica no title do botão que cobre o bloco). */}
+                        <span className="flex min-w-0 items-center gap-1">
+                          <span className="shrink-0 font-medium">
+                            {formatTimeRange(dto.startAt, dto.endAt)}
                           </span>
-                        )}
-                        {dto.outsideWorkingHours && (
-                          <span className="min-w-0 truncate font-semibold">
-                            fora do horário
+                          {/* Rótulo visível: o pendente não pode depender só da borda (CA-2.15). O
+                            sr-only continua dando o status completo ao leitor de tela. */}
+                          {dto.status === "PENDING" && (
+                            <span
+                              aria-hidden="true"
+                              className="min-w-0 truncate rounded bg-amber-200 px-1 font-semibold"
+                            >
+                              Pendente
+                            </span>
+                          )}
+                          <span className="sr-only">
+                            {STATUS_LABEL[dto.status]}
                           </span>
-                        )}
-                      </span>
-                      <span className="flex min-w-0 items-center gap-1">
-                        <span
-                          className="min-w-0 truncate font-medium"
-                          title={dto.contactName}
-                        >
-                          {dto.contactName}
                         </span>
-                        {dto.procedureName && (
-                          <span
-                            className="min-w-0 truncate"
-                            title={dto.procedureName}
-                          >
-                            {dto.procedureName}
+                        <span className="flex min-w-0 items-center gap-1">
+                          {dto.onHoliday && (
+                            <span className="shrink-0 whitespace-nowrap font-semibold">
+                              em feriado
+                            </span>
+                          )}
+                          {dto.outsideWorkingHours && (
+                            <span className="shrink-0 whitespace-nowrap font-semibold">
+                              fora do horário
+                            </span>
+                          )}
+                          <span className="min-w-0 truncate font-medium">
+                            {dto.contactName}
                           </span>
-                        )}
-                      </span>
-                    </div>
-                  );
-                })}
+                          <span className="min-w-0 truncate">
+                            {dto.procedureName ?? "Sem procedimento"}
+                          </span>
+                        </span>
+                        {/* Só o botão é client: o bloco segue renderizado no servidor. Ele cobre
+                          o bloco e recebe o hover, por isso o title (nome inteiro) fica nele. */}
+                        <AppointmentBlockTrigger
+                          appointmentId={dto.id}
+                          summary={`${formatTimeRange(dto.startAt, dto.endAt)}, ${dto.contactName}, ${dto.procedureName ?? "Sem procedimento"}`}
+                        />
+                      </div>
+                    );
+                  })}
+              </div>
+              <WeekSlotPicker
+                date={day.date}
+                firstMinute={firstMinute}
+                lastMinute={lastMinute}
+              />
             </div>
           ))}
         </div>
@@ -199,7 +238,7 @@ export function WeekView({ calendar, weekStart }: WeekViewProps) {
 
       <p className="text-xs text-muted-foreground">
         Horários de Brasília. Fundo azul: horário de atendimento. Hachurado:
-        bloqueio. Borda tracejada: pendente de confirmação.
+        bloqueio. Borda tracejada e rótulo “Pendente”: pendente de confirmação.
       </p>
     </section>
   );

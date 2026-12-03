@@ -1,5 +1,13 @@
 import { z } from 'zod';
-import { BLOCK_REASON_MAX, PROCEDURE_DURATIONS, PROCEDURE_NAME_MAX } from './constants';
+import {
+  BLOCK_REASON_MAX,
+  EMAIL_MAX,
+  NAME_MAX,
+  NAME_MIN,
+  NOTES_MAX,
+  PROCEDURE_DURATIONS,
+  PROCEDURE_NAME_MAX,
+} from './constants';
 
 // Validação do formulário de procedimento (web). A API valida de novo na borda.
 export const procedureFormSchema = z.object({
@@ -52,3 +60,29 @@ export const blockFormSchema = z
     }
   });
 export type BlockFormValues = z.infer<typeof blockFormSchema>;
+
+// Validação do formulário de marcação direta (web); a API valida de novo (telefone BR e
+// controles são da borda/domínio). `idempotencyKey` é gerada pelo cliente a cada abertura do form.
+export const createAppointmentFormSchema = z.object({
+  idempotencyKey: z.string().uuid(),
+  startAt: instantSchema,
+  serviceId: z.string().uuid().optional(),
+  durationMinutes: z.number().int().optional(),
+  name: z.string().trim().min(NAME_MIN).max(NAME_MAX),
+  phone: z.string().trim().min(1),
+  email: z.string().email().max(EMAIL_MAX).nullish(),
+  notes: z.string().max(NOTES_MAX).nullish(),
+  notifyPatient: z.boolean(),
+});
+export type CreateAppointmentFormValues = z.infer<
+  typeof createAppointmentFormSchema
+>;
+
+// Validação da edição de contato (web). Sem `phone` (RN-38). Cada campo omitido = não muda;
+// `null` em e-mail/observação = remover. A API valida de novo.
+export const editContactFormSchema = z.object({
+  contactName: z.string().trim().min(NAME_MIN).max(NAME_MAX).optional(),
+  contactEmail: z.string().trim().email().max(EMAIL_MAX).nullish(),
+  notes: z.string().max(NOTES_MAX).nullish(),
+});
+export type EditContactFormValues = z.infer<typeof editContactFormSchema>;

@@ -133,6 +133,13 @@ implementador: esqueleto → testador escreve [CA] (vermelho) → implementador 
 - `professionalId` nunca vem do cliente.
 - Endpoint público novo só com spec/ADR autorizando (guia §3.2).
 - Nenhum dado pessoal em log, `AppointmentEvent`, URL ou mensagem de erro.
+  Única exceção: o `details` de um 409 de conflito do painel autenticado
+  (`APPOINTMENT_OVERLAP`, `BLOCK_AFFECTED_CHANGED`) traz horário e nome do agendamento
+  conflitante, porque a RN-33 exige. A lista de afetados do bloqueio (RN-43) traz também
+  procedimento, status e se há e-mail, para a dentista decidir quem manter (ADR 037).
+  Nunca telefone, o e-mail em si ou observação, e nunca em rota pública.
+- O log HTTP oculta cookies (inclusive `set-cookie`), `authorization` e o IP do cliente
+  (ADR 037).
 - Dependência nova: versão **exata**, publicada há ≥ 14 dias, CJS no `apps/api`, ADR
   (guia §3.10).
 

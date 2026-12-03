@@ -53,13 +53,14 @@ export async function makeService(
 
 export async function makePatient(
   prisma: PrismaClient,
-  p: { phone?: string; name?: string } = {},
+  p: { phone?: string; name?: string; email?: string | null } = {},
 ): Promise<{ id: string }> {
   const suffix = String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
   return prisma.patient.create({
     data: {
       name: p.name ?? 'Paciente Teste',
       phone: p.phone ?? `+55319${suffix}`,
+      email: p.email ?? null,
     },
     select: { id: true },
   });
@@ -78,14 +79,18 @@ export async function makeAppointment(
     source?: AppointmentSource;
     contactName?: string;
     contactEmail?: string | null;
+    patientId?: string;
+    notes?: string | null;
+    cancellationToken?: string | null;
+    idempotencyKey?: string | null;
   },
 ): Promise<{ id: string }> {
-  const patient = await makePatient(prisma);
+  const patientId = p.patientId ?? (await makePatient(prisma)).id;
   const durationMinutes = p.durationMinutes ?? 30;
   return prisma.appointment.create({
     data: {
       professionalId: p.professionalId,
-      patientId: patient.id,
+      patientId,
       serviceId: p.serviceId ?? null,
       source: p.source ?? 'DENTIST',
       contactName: p.contactName ?? 'Paciente Teste',
@@ -95,6 +100,9 @@ export async function makeAppointment(
       status: p.status ?? 'CONFIRMED',
       createdAt: p.createdAt ?? new Date(p.startAt.getTime() - DAY_MS),
       closedAt: p.closedAt ?? null,
+      notes: p.notes ?? null,
+      cancellationToken: p.cancellationToken ?? null,
+      idempotencyKey: p.idempotencyKey ?? null,
     },
     select: { id: true },
   });

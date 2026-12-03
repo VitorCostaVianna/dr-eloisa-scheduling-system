@@ -701,7 +701,7 @@ IANA basta). Qualquer `getHours()`/`getDay()` fora do helper é erro de revisão
 ## 023 — `@nestjs/schedule@6.1.3` e `@nestjs/event-emitter@3.1.0` (linhas CJS)
 
 **Data:** 2026-10-28
-**Status:** Proposta
+**Status:** Aceita (usuário, 2026-11-17; a Tarefa 1 da fatia 2 confere a versão real antes de instalar)
 
 **Contexto:** o módulo precisa de jobs agendados (prazo de 24h/expiração, expurgo,
 lembrete, envio de e-mail; spec 9.3) e de eventos entre módulos (ADR 003; spec 9.7: o
@@ -716,6 +716,10 @@ antes de instalar (guia §3.10). `ScheduleModule.forRoot()` só entra no `AppMod
 
 **Alternativas rejeitadas:** a linha 12.x (ESM-only, quebra em runtime); range com `^` sem
 pin (um update re-resolve para a 12.x, como alertado na ADR 017).
+
+**Versão conferida (2026-11-17, Tarefa 1 da fatia 2):** `@nestjs/event-emitter@3.1.0`, publicada em
+2026-04-27, `main` CJS (sem `type: module`), peers `@nestjs/common`/`core` `^10 || ^11`; import
+descartável OK. `@nestjs/schedule` não foi instalado (jobs são da fatia 3).
 
 **Consequências:** um update sem pin quebra o boot. Revisitar quando o `apps/api` migrar para
 ESM ou para o Nest 12.
@@ -1061,7 +1065,7 @@ storage compartilhado.
 ## 035 — `libphonenumber-js@1.13.11` para telefone
 
 **Data:** 2026-10-28
-**Status:** Proposta
+**Status:** Aceita (usuário, 2026-11-17; a Tarefa 1 da fatia 2 confere a versão real antes de instalar)
 
 **Contexto:** o telefone precisa ser validado como número brasileiro e normalizado para
 E.164 antes de busca e gravação (RN-11, RN-15; ADR 020, Decisão 3). A spec §11 sugere
@@ -1073,6 +1077,18 @@ Usado em `domain/phone.ts` e no validador `@IsBrPhone()` (arquitetura §2.6).
 
 **Alternativas rejeitadas:** outra versão (instalaria uma segunda cópia ao lado da do
 `class-validator`); validação própria por regex (não acompanha as regras de numeração).
+
+**Versão conferida (2026-11-17, Tarefa 1 da fatia 2):** `libphonenumber-js@1.13.11`, publicada em
+2026-08-14; `pnpm why` mostra a mesma 1.13.11 resolvida pelo `class-validator@0.15.1`; `exports.require`
+(`index.cjs`) presente; import descartável OK.
+
+**Emenda (2026-11-18, revisão da Tarefa 2 da fatia 2, aprovada pelo usuário):** `domain/phone.ts`
+importa de `'libphonenumber-js/max'` (mesmo pacote e versão, sem dependência nova) e chama
+`parsePhoneNumberFromString(raw, { defaultCountry: 'BR', extract: false })`. Motivo: com os
+metadados padrão ("min"), `isValid()` confere só o padrão genérico do país e aceitava
+`(11) 8888-7777` (celular antigo sem o 9) e fixos começando com 1, gerando paciente duplicado
+(RN-15, CA-2.2); e sem `extract: false` a biblioteca tirava o número de dentro de texto solto
+("Ligue 11988887777 obrigado"). O `@IsBrPhone()` (arquitetura §2.6) deve chamar a mesma função.
 
 **Consequências:** uma cópia só da biblioteca. Rever a versão a cada ~6 meses, porque os
 metadados de numeração envelhecem; ao atualizar, conferir a versão usada pelo
@@ -1113,6 +1129,32 @@ Marcar os três jobs como obrigatórios na proteção do `main`, com cuidado com
 
 ---
 
+## 037 — Dados no log HTTP e no aviso de bloqueio (fatia 2)
+
+**Status:** Aceita (usuário, 2026-12-03).
+
+**Contexto:** a revisão de fechamento da fatia 2 achou que o `pino-http` gravava o
+`set-cookie` das respostas de login e refresh (tokens de sessão) e o IP do cliente. A
+revisão final notou que a lista de afetados do bloqueio (RN-43) devolve mais do que o
+"horário e nome" autorizado no `CLAUDE.md` §4.1.
+
+**Decisão:**
+1. `pinoHttp.redact` oculta `authorization`, `cookie`, `res.headers["set-cookie"]`,
+   `req.remoteAddress`, `req.remotePort` e os cabeçalhos `x-forwarded-for`, `x-real-ip` e
+   `forwarded`. Prova: `test/e2e/security/http-log-secrets.e2e-spec.ts`.
+2. A lista de afetados mantém nome, horário, procedimento, status e `hasEmail`, só no painel
+   autenticado.
+
+3. O botão que abre o agendamento na agenda (painel autenticado) pode levar horário, nome e
+   procedimento no `aria-label`, para o leitor de tela distinguir os blocos. A decisão vale só
+   para esse botão.
+
+**Consequências:** o log não serve para investigar abuso por IP (o throttle continua usando o
+IP em memória). Ao escolher a hospedagem, conferir cabeçalhos próprios do proxy (ex.:
+`cf-connecting-ip`, `true-client-ip`) e acrescentá-los à lista.
+
+---
+
 ## Índice rápido
 
 | # | Decisão | Área |
@@ -1139,7 +1181,7 @@ Marcar os três jobs como obrigatórios na proteção do `main`, com cuidado com
 | 020 | Modelo do módulo de Agenda: `ScheduleBlock` + feriados calculados + `HolidayOverride`, predicado da constraint, `Patient.email` opcional e telefone E.164, token 256 bits no fragmento, `REJECTED`/`EXPIRED`/`SYSTEM`, auditoria, outbox, expurgo de 7 dias, cookie em `agenda.` (proposta) | Dados/Segurança |
 | 021 | Camadas: `domain/` puro, `application/` dona da transação, `infra/` e `http/` finos (proposta) | Backend |
 | 022 | Luxon 3.7.2 num único helper de fuso, `Clock` injetável, dias `YYYY-MM-DD` locais | Backend/Frontend |
-| 023 | `@nestjs/schedule@6.1.3` e `@nestjs/event-emitter@3.1.0` pinados nas linhas CJS (proposta) | Infra |
+| 023 | `@nestjs/schedule@6.1.3` e `@nestjs/event-emitter@3.1.0` pinados nas linhas CJS | Infra |
 | 024 | Modelo de erro com `code` estável; códigos públicos únicos (`SLOT_UNAVAILABLE`, `BOOKING_NOT_ALLOWED`, `INVALID_LINK`) (proposta) | Backend/Segurança |
 | 025 | Lock consultivo por profissional + `UPDATE` condicional com `now` da aplicação (proposta) | Concorrência |
 | 026 | Idempotência por comparação com campos gravados; ordem honeypot → chave → captcha (proposta) | Backend/Segurança |
@@ -1151,5 +1193,6 @@ Marcar os três jobs como obrigatórios na proteção do `main`, com cuidado com
 | 032 | CSRF: 415 para mutação com `Content-Type` não JSON (proposta) | Segurança |
 | 033 | Infra de teste: `configureApp` compartilhado, Jest unit/int/e2e, Vitest + Playwright, `[CA-x.y]` | Testes |
 | 034 | Throttlers `default` + `hourly` em memória (proposta) | Segurança |
-| 035 | `libphonenumber-js@1.13.11`, a mesma do `class-validator` (proposta) | Backend |
+| 035 | `libphonenumber-js@1.13.11`, a mesma do `class-validator` | Backend |
 | 036 | Pipeline de CI em GitHub Actions, três camadas (proposta) | Infra/Testes |
+| 037 | Log HTTP sem cookies de sessão nem IP; campos da lista de afetados do bloqueio | Segurança/LGPD |

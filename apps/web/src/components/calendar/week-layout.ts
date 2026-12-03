@@ -11,6 +11,8 @@ export interface PositionedItem {
 
 export const SLOT_MINUTES = 15;
 const MINUTES_PER_DAY = 1440;
+const DEFAULT_FIRST_MINUTE = 7 * 60;
+const DEFAULT_LAST_MINUTE = 19 * 60;
 
 /**
  * Trecho de [startAt, endAt) que cai em `date`, em minutos locais (0..1440); null se não toca o dia.
@@ -30,6 +32,27 @@ function minutesWithinDay(
     start: startMs <= dayStartMs ? 0 : localMinuteOf(startAt),
     end: endMs >= nextDayMs ? MINUTES_PER_DAY : localMinuteOf(endAt),
   };
+}
+
+/**
+ * Limites da grade semanal, em minutos locais: no mínimo 07:00–19:00, esticando em
+ * horas cheias até conter todos os agendamentos da semana (CA-2.23).
+ */
+export function gridBounds(cal: CalendarResponse): {
+  firstMinute: number;
+  lastMinute: number;
+} {
+  let firstMinute = DEFAULT_FIRST_MINUTE;
+  let lastMinute = DEFAULT_LAST_MINUTE;
+  for (const { startAt, endAt } of cal.appointments) {
+    for (const { date } of cal.days) {
+      const range = minutesWithinDay(date, startAt, endAt);
+      if (!range) continue;
+      firstMinute = Math.min(firstMinute, Math.floor(range.start / 60) * 60);
+      lastMinute = Math.max(lastMinute, Math.ceil(range.end / 60) * 60);
+    }
+  }
+  return { firstMinute, lastMinute };
 }
 
 export function layoutWeek(

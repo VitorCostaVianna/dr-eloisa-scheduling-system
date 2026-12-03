@@ -176,7 +176,11 @@ apps/api/src/
       schedule-config.service.ts       # horário semanal, bloqueios (+ RN-43)
       holiday-overrides.service.ts     # RN-46
       availability.service.ts
-      dentist-appointments.service.ts  # T2, T3, T4, T9, T11, T12, T13
+      direct-booking.service.ts        # T2 (um caso de uso por classe)
+      reschedule-appointment.service.ts, cancel-appointment.service.ts      # T9, T11
+      mark-appointment-outcome.service.ts, edit-appointment-contact.service.ts  # T12, T13
+      appointment-preview.service.ts, appointment-detail.service.ts, patient-lookup.service.ts
+      calendar.service.ts              # agenda semanal
       public-booking.service.ts        # T1
       patient-cancellation.service.ts  # lookup, T5, T5b, T10
       approval-deadline.sweeper.ts     # T6, T8
@@ -319,19 +323,21 @@ interface Base {
   occurredAt: string;       // ISO UTC, do Clock
   actor: 'PATIENT' | 'DENTIST' | 'SYSTEM';
 }
-export interface AppointmentRequested extends Base {}
+// Eventos sem campo próprio são `type X = Base` (e não `interface X extends Base {}`): a regra
+// @typescript-eslint/no-empty-object-type do lint recusa interface vazia.
+export type AppointmentRequested = Base;
 export interface AppointmentConfirmed extends Base { via: 'DIRECT' | 'APPROVAL'; notifyPatient: boolean }
-export interface AppointmentRejected  extends Base {}            // texto/sugestão lidos no envio
+export type AppointmentRejected  = Base;            // texto/sugestão lidos no envio
 export interface AppointmentCancelled extends Base {
   reason: 'PATIENT' | 'DENTIST' | 'BLOCK' | 'APPROVAL_TIMEOUT';  // T5b chega como SYSTEM + APPROVAL_TIMEOUT
   previousStatus: 'PENDING' | 'CONFIRMED';
   notifyPatient: boolean;                                        // false só em DENTIST com checkbox desmarcado
 }
-export interface AppointmentExpired extends Base {}
+export type AppointmentExpired = Base;
 export interface AppointmentRescheduled extends Base {
   from: { startAt: string; endAt: string }; to: { startAt: string; endAt: string }; notifyPatient: boolean;
 }
-export interface AppointmentContactUpdated extends Base {}
+export type AppointmentContactUpdated = Base;
 ```
 
 Regras:
@@ -368,7 +374,7 @@ O front decide por `code` (`apps/web/src/lib/api-errors.ts` → texto pt-BR). A 
 | 409 | `APPOINTMENT_OVERLAP` | Exclusion constraint (painel) | `{ conflicts[] }` com nome | RN-33, CA-2.3, CA-2.7, CA-3.26 |
 | 409 | `INVALID_STATE` | `UPDATE` condicional com 0 linhas; agendamento encerrado | `{ currentStatus }` | spec 5, CA-2.14, CA-2.21, CA-3.19 |
 | 409 | `APPROVAL_EXPIRED` | Aprovar, recusar ou editar contato de `PENDING` depois do prazo ou do início | `{ currentStatus }` | RN-26, CA-3.14, CA-3.34 |
-| 409 | `BLOCK_AFFECTED_CHANGED` | `affectedIds` enviado ≠ recalculado | `{ affected[] }` | RN-43, CA-2.12 |
+| 409 | `BLOCK_AFFECTED_CHANGED` | `affectedIds` enviado ≠ recalculado | `{ affected[] }` (horário, nome, procedimento, status, `hasEmail`; ADR 037) | RN-43, CA-2.12 |
 | 409 | `PROCEDURE_NAME_TAKEN` | Nome repetido entre ativos | — | RN-40, CA-1.18 |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | Mutação com `Content-Type` não JSON | — | spec 10.1, CA-3.33 |
 | 422 | `BOOKING_NOT_ALLOWED` | 3º pendente futuro do telefone; mensagem genérica | nenhum | RN-16, RN-18, CA-3.9 |
@@ -379,6 +385,7 @@ O front decide por `code` (`apps/web/src/lib/api-errors.ts` → texto pt-BR). A 
 | 422 | `INVALID_DURATION` | Procedimento fora de 30/60/90; ajuste manual fora de passos de 15 ou > 480 | — | RN-05, CA-1.5, CA-1.18 |
 | 422 | `PROCEDURE_INACTIVE` | `serviceId` desativado ou inexistente na criação | — | RN-40 |
 | 422 | `INVALID_KEEP_IDS` | `keepIds ⊄ affectedIds` | — | RN-43, CA-2.12 |
+| 422 | `BLOCK_TOO_MANY_AFFECTED` | bloqueio afeta mais de 200 agendamentos (prévia e confirmação; vem antes de `STALE`) | — | RN-43, CA-2.22 |
 | 422 | `NOT_A_HOLIDAY` | Desbloquear uma data que não é feriado | — | RN-46, CA-1.25 |
 | 422 | `CAPTCHA_FAILED` | Turnstile recusou | — | CA-3.23 |
 | 429 | (throttler) | Rate limit | — | CA-3.24 |
@@ -443,14 +450,17 @@ Vale para `POST /public/appointments` e `POST /appointments` (marcação direta)
 | Nunca sobrepor ocupantes (RN-33) | Exclusion constraint com o predicado da spec 6.3 | Banco; mapeada em `infra/` por `isOverlapViolation(err)`: `constructor.name === 'PrismaClientUnknownRequestError'` e `message` com `no_overlapping_appointments` (ADR 007) |
 | Regras que a constraint não vê: bloqueio, desbloqueio, horário semanal, paciente apagado pelo expurgo (spec 9.2) | `SELECT pg_advisory_xact_lock(hashtextextended('schedule:' \|\| $1, 0))` como **primeira** instrução da transação | `lockSchedule(tx, professionalId)` em: T1, marcação direta (T2), criar bloqueio (com RN-43), **desfazer** desbloqueio, editar horário semanal, expurgo (T14) |
 | Limite por telefone (RN-18) | Contagem dentro da transação de T1, depois do lock | `public-booking.service` |
-| Transições job × dentista × paciente | `updateMany({ where: { id, status, <guarda de tempo> } })` + `count === 1`; 0 → relê e lança `INVALID_STATE`/`APPROVAL_EXPIRED` | `appointment.repository` |
+| Transições job × dentista × paciente | `updateMany({ where: { id, status, <guarda de tempo> } })` + `count === 1`; 0 → relê e lança `INVALID_STATE`/`APPROVAL_EXPIRED` | `appointment.repository`. Com mais de um status em `from`, o `updateMany` roda **um status por vez, na ordem de `from`**, e o `fromStatus` do evento é o que casou; `from` deve vir na ordem do ciclo de vida (ex.: `[PENDING, CONFIRMED]`), senão uma transição concorrente pode devolver `ok: false` com `current.status` dentro de `from` |
+| Remarcação × remarcação do mesmo agendamento (T9) | Remarcação: lock de linha `SELECT … FOR UPDATE` (`tx.$queryRaw` tagged), sem `lockSchedule`; o "antes" do evento vem da leitura feita depois do lock, dentro da tx | `appointment.repository.lockById` + `reschedule-appointment.service` |
+| Limitação conhecida: remarcação × remarcação/marcação de intervalo sobreposto | A remarcação não pega `lockSchedule`; em corrida com outra remarcação ou marcação para intervalo sobreposto, pode haver deadlock na exclusion constraint (o Postgres aborta uma tx com `40P01`, hoje 500). Raro com uma dentista; reavaliar antes do go-live público (T1). O bloqueio (RN-43) também pode ser a vítima: ele cancela vários agendamentos na mesma tx e, em corrida com uma remarcação, o Postgres pode abortá-lo com `40P01` (500 em vez de 409; nada gravado). Sem tratamento de `40P01` por ora | `reschedule-appointment.service` |
 | T5b × T6 com o mesmo resultado (RN-54) | As duas chamam a mesma função de repositório `cancelForApprovalTimeout(tx, id, now)` | `patient-cancellation.service`, `approval-deadline.sweeper` |
 | Um `AppointmentEvent` por transição (CA-3.17) | `INSERT` só com `count === 1`, na mesma transação | repositório |
 | Um e-mail por transição/lembrete | `Notification.dedupeKey @unique` + `createMany({ skipDuplicates: true })` | `notifications/infra` |
 
 Detalhes:
 
-- Remarcar, aprovar, recusar, cancelar e editar contato **não** pegam o lock: não leem
+- Remarcar, aprovar, recusar, cancelar e editar contato **não** pegam o `lockSchedule`
+  (remarcar e editar contato usam lock de linha `FOR UPDATE`, `lockById`): não leem
   bloqueio/feriado (encaixe, RN-34) e não apagam nem criam `Patient`. Criar desbloqueio
   também não pega, porque só abre horário.
 - Nenhum I/O externo dentro da transação: o captcha é verificado antes.
@@ -468,14 +478,17 @@ Detalhes:
   1. `lockSchedule`;
   2. `affectedByBlock` (`PENDING`/`CONFIRMED`, `startAt > now`, interseção com o bloqueio;
      em andamento fica de fora — CA-2.17);
-  3. `validateKeepIds` (`STALE` → 409 `BLOCK_AFFECTED_CHANGED` com a lista nova;
+  3. mais de `MAX_BLOCK_AFFECTED` (200) afetados → 422 `BLOCK_TOO_MANY_AFFECTED` (também na
+     prévia; checado antes de `validateKeepIds`, nada é criado nem cancelado);
+     `validateKeepIds` (`STALE` → 409 `BLOCK_AFFECTED_CHANGED` com a lista nova;
      `KEEP_NOT_SUBSET` → 422);
   4. cria o bloqueio;
   5. cancela os não mantidos com `updateMany` condicional (T7) e grava os
      `AppointmentEvent`;
   6. commit, depois emite os `appointment.cancelled`.
-- **Edição de contato (T13):** `updateMany({ where: { id, status: { in: ['PENDING','CONFIRMED'] }, startAt: { gt: now } }, data: { contactName, contactEmail, notes, cancellationToken } })`,
-  com o token calculado por `tokenEffect`: `GENERATE`/`ROTATE` geram um novo, `CLEAR` grava
+- **Edição de contato (T13):** `updateMany({ where: { id, status: 'CONFIRMED', startAt: { gt: now } }, data: { contactName, contactEmail, notes, cancellationToken } })`
+  depois de `lockById` (lock de linha `FOR UPDATE`, RN-52). Nesta fatia `status` é só
+  `CONFIRMED`; `PENDING`/`APPROVAL_EXPIRED` chegam na fatia 3 (guarda de prazo RN-26). Token calculado por `tokenEffect`: `GENERATE`/`ROTATE` geram um novo, `CLEAR` grava
   `null`.
 - **Expurgo (T14)** em uma transação:
   1. `lockSchedule`;
@@ -964,8 +977,8 @@ A spec (7) fixa só **quais** rotas são públicas. Mutações exigem JSON (spec
 | 1 | `GET /blocks?from&to` · `POST /blocks` · `DELETE /blocks/:id` | `{ kind: 'FULL_DAYS', fromDate, toDate } \| { kind: 'PERIOD', startAt, endAt }`, `reason?` | RN-42, RN-44, CA-1.15 |
 | 1 | `GET /holidays?year` · `POST /holiday-overrides { date }` · `DELETE /holiday-overrides/:date` | Feriados com estado; desbloquear (idempotente: repetido devolve a mesma linha, CA-1.25); desfazer | RN-08, RN-46 |
 | 1 | `GET /calendar?from&to` | Faixas, feriados, desbloqueios, bloqueios; agendamentos ocupantes já na fatia 1, leitura mínima (`AppointmentReadRepository`: `onHoliday`, `outsideWorkingHours`, `procedureName`; CA-1.19, CA-1.26); divergência e ações a partir da fatia 2 | CA-1.8, CA-1.23, CA-1.26, CA-2.15 |
-| 2 | `POST /blocks/preview` · `POST /blocks` com `{ affectedIds, keepIds }` | Prévia e confirmação | RN-43 |
-| 2 | `GET /patients/lookup?phone=` | Paciente pelo telefone normalizado | RN-15, CA-2.2 |
+| 2 | `POST /blocks/preview` · `POST /blocks` com `affectedIds?`, `keepIds?` | Prévia e confirmação | RN-43 |
+| 2 | `POST /patients/lookup` `{ phone }` | Paciente pelo telefone normalizado; `POST` e não `GET` porque o telefone é dado pessoal e não pode ir na URL (log de acesso, histórico, `Referer`; CLAUDE.md §4.1) | RN-15, CA-2.2 |
 | 2 | `POST /appointments/preview` | `{ startAt, durationMinutes, excludeAppointmentId? }` → `{ warnings[], conflicts[] }` | RN-33, RN-34 |
 | 2 | `POST /appointments` | T2 com `idempotencyKey` | RN-17, RN-30, RN-37 |
 | 2 | `PATCH /appointments/:id/schedule` | T9 `{ startAt, durationMinutes, serviceId?, notifyPatient }` | RN-31, RN-35 |
@@ -1065,10 +1078,10 @@ Token inexistente, malformado ou expurgado: 404 `INVALID_LINK` (CA-3.20).
 | Camada | O que entra |
 |---|---|
 | Domínio | `appointment-rules` (T2, T9, T11, T12, T13), `block-impact`, `contact-edit`, `manual-slot-warnings`, `cancellation-token`, `phone` (+ `libphonenumber-js`) |
-| Application | `dentist-appointments`, RN-43 em `schedule-config`, `AppointmentEvent`, emissão de eventos (sem listener), `EventEmitterModule` |
+| Application | `direct-booking`, `reschedule-appointment`, `cancel-appointment`, `mark-appointment-outcome`, `edit-appointment-contact`, `appointment-preview`, `appointment-detail`, `patient-lookup`; RN-43 em `schedule-config`, `AppointmentEvent`, emissão de eventos (sem listener), `EventEmitterModule` |
 | HTTP | `/appointments` (criar com idempotência, preview, schedule, contact, cancel, complete, no-show, detalhe), `/patients/lookup`, `/blocks/preview` |
 | Web | `WeekView` completa e diálogos; prévia de bloqueio com "manter" |
-| Critérios | CA-2.1..2.21 (CA-2.4 removido → CA-3.26) |
+| Critérios | CA-2.1..2.24 (CA-2.4 removido → CA-3.26) |
 
 ### 7.3 Fatia 3 — Pedido online
 
@@ -1126,7 +1139,7 @@ flowchart LR
 | SQL | Prisma tipado ou `$queryRaw` com template tag; `*Unsafe` proibido (lint) | revisão |
 | E-mail | Assunto fixo, tag `html` com escape, sem CR/LF, sem dado em cabeçalho, sem `notes` | CA-4.13, CA-4.19 |
 | XSS | React; `dangerouslySetInnerHTML` proibido (lint `react/no-danger`) | revisão |
-| Logs sem PII | `redact` de `req.body`/`res.body` nas rotas públicas e de agendamento (spec 10.7); nunca logar DTO; `lastError` sanitizado | CA-3.21, CA-4.12 (log capturado) |
+| Logs sem PII | corpos de requisição/resposta não são serializados pelo `pino-http` (spec 10.7); `redact` de `authorization`, cookies (inclusive `set-cookie`) e IP do cliente (ADR 037, `http-log-secrets.e2e-spec.ts`); nunca logar DTO; `lastError` sanitizado | CA-3.21, CA-4.12 (log capturado) |
 | Retenção LGPD | `purge.job` diário (T14) | CA-3.29, CA-3.30 |
 | Auditoria | `AppointmentEvent`; log `block.deleted` e `holiday_override.deleted` sem motivo | CA-2.6, CA-2.18, CA-3.17 |
 

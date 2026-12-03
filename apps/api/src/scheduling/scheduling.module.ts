@@ -16,6 +16,18 @@ import { ScheduleRepository } from './infra/schedule.repository';
 import { PublicProceduresController } from './http/public/public-procedures.controller';
 import { HolidayOverrideRepository } from './infra/holiday-override.repository';
 import { ProcedureRepository } from './infra/procedure.repository';
+import { AppointmentRepository } from './infra/appointment.repository';
+import { PatientRepository } from './infra/patient.repository';
+import { DirectBookingService } from './application/direct-booking.service';
+import { AppointmentPreviewService } from './application/appointment-preview.service';
+import { PatientLookupService } from './application/patient-lookup.service';
+import { RescheduleAppointmentService } from './application/reschedule-appointment.service';
+import { EditAppointmentContactService } from './application/edit-appointment-contact.service';
+import { CancelAppointmentService } from './application/cancel-appointment.service';
+import { MarkAppointmentOutcomeService } from './application/mark-appointment-outcome.service';
+import { AppointmentDetailService } from './application/appointment-detail.service';
+import { AppointmentsController } from './http/dentist/appointments.controller';
+import { PatientsController } from './http/dentist/patients.controller';
 
 @Module({
   controllers: [
@@ -26,6 +38,8 @@ import { ProcedureRepository } from './infra/procedure.repository';
     HolidaysController,
     PublicAvailabilityController,
     CalendarController,
+    AppointmentsController,
+    PatientsController,
   ],
   providers: [
     ProfessionalContextService,
@@ -36,8 +50,18 @@ import { ProcedureRepository } from './infra/procedure.repository';
     HolidayOverrideRepository,
     HolidayOverridesService,
     AppointmentReadRepository,
+    AppointmentRepository,
+    PatientRepository,
     AvailabilityService,
     CalendarService,
+    DirectBookingService,
+    AppointmentPreviewService,
+    PatientLookupService,
+    RescheduleAppointmentService,
+    EditAppointmentContactService,
+    CancelAppointmentService,
+    MarkAppointmentOutcomeService,
+    AppointmentDetailService,
   ],
   exports: [ProfessionalContextService],
 })

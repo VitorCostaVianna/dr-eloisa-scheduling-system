@@ -47,8 +47,17 @@ describe('[Segurança] nega por padrão (spec 10.1)', () => {
   const KNOWN_AUTHENTICATED_ROUTES = [
     'POST /auth/logout',
     'GET /auth/me',
+    'POST /appointments',
+    'POST /appointments/preview',
+    'PATCH /appointments/:id/schedule',
+    'PATCH /appointments/:id/contact',
+    'POST /appointments/:id/cancel',
+    'POST /appointments/:id/complete',
+    'POST /appointments/:id/no-show',
+    'GET /appointments/:id',
     'GET /blocks',
     'POST /blocks',
+    'POST /blocks/preview',
     'DELETE /blocks/:id',
     'GET /calendar',
     'GET /holidays',
@@ -57,6 +66,7 @@ describe('[Segurança] nega por padrão (spec 10.1)', () => {
     'GET /procedures',
     'POST /procedures',
     'PATCH /procedures/:id',
+    'POST /patients/lookup',
     'GET /working-hours',
   ];
 
@@ -113,6 +123,16 @@ describe('[Segurança] nega por padrão (spec 10.1)', () => {
       .map(label)
       .sort();
     expect(publicRoutes).toEqual([...PUBLIC_ROUTES].sort());
+  });
+
+  // Regressão da fatia 2 (Tarefa 9): a lista acima é a lista completa. Rota autenticada nova
+  // que não entrar nela quebra aqui, para forçar a conferência de que ela passa no 401.
+  it('[CA-1.22] as rotas autenticadas são exatamente KNOWN_AUTHENTICATED_ROUTES', () => {
+    const authenticated = routes
+      .filter((r) => !r.isPublic)
+      .map(label)
+      .sort();
+    expect(authenticated).toEqual([...KNOWN_AUTHENTICATED_ROUTES].sort());
   });
 
   it('[CA-1.22] toda rota não pública responde 401 sem cookie', async () => {

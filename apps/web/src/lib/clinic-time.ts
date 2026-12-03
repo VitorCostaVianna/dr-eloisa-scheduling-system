@@ -36,6 +36,11 @@ export function formatClinicTime(instantIso: string): string {
   return inClinic(instantIso).toFormat('HH:mm');
 }
 
+/** Intervalo [startAt, endAt) como 'HH:mm–HH:mm' (travessão U+2013) no fuso da clínica. */
+export function formatTimeRange(startAt: string, endAt: string): string {
+  return `${formatClinicTime(startAt)}–${formatClinicTime(endAt)}`;
+}
+
 /** Ex.: 'segunda-feira, 9 de novembro' (pt-BR). */
 export function formatClinicDate(date: string): string {
   return parseLocalDate(date).setLocale(LOCALE).toFormat("cccc, d 'de' LLLL");
@@ -56,6 +61,11 @@ export function todayInClinic(): string {
   return DateTime.now().setZone(CLINIC_TIME_ZONE).toFormat('yyyy-MM-dd');
 }
 
+/** Minutos inteiros de `startAt` a `endAt` (instantes ISO); duração real, sem efeito de fuso. */
+export function minutesBetween(startAt: string, endAt: string): number {
+  return Math.round(inClinic(endAt).diff(inClinic(startAt), 'minutes').minutes);
+}
+
 /** Instante ISO UTC de `date` ('YYYY-MM-DD') + `hhmm` ('HH:mm') no fuso da clínica. */
 export function clinicLocalToIso(date: string, hhmm: string): string {
   if (!LOCAL_DATE_RE.test(date) || !LOCAL_TIME_RE.test(hhmm)) {
@@ -64,4 +74,14 @@ export function clinicLocalToIso(date: string, hhmm: string): string {
   const dt = DateTime.fromISO(`${date}T${hhmm}`, { zone: CLINIC_TIME_ZONE });
   if (!dt.isValid) throw new Error(`Invalid local date/time: ${date} ${hhmm}`);
   return dt.toUTC().toISO() as string;
+}
+
+/** Minuto local do dia (0..1439) como 'HH:mm'. Aritmética pura: não depende de fuso nem de data. */
+export function formatMinuteOfDay(minute: number): string {
+  if (!Number.isInteger(minute) || minute < 0 || minute >= 24 * 60) {
+    throw new Error(`Invalid minute of day: ${minute}`);
+  }
+  const hh = String(Math.floor(minute / 60)).padStart(2, '0');
+  const mm = String(minute % 60).padStart(2, '0');
+  return `${hh}:${mm}`;
 }

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { DomainError } from '../../common/errors/domain-error';
 import { isUniqueViolation } from '../../common/prisma/prisma-errors';
 import { PrismaService } from '../../prisma/prisma.service';
+import type { Db } from './appointment.repository';
 
 export interface ProcedureRecord {
   id: string;
@@ -45,8 +46,12 @@ export class ProcedureRepository {
     });
   }
 
-  findOne(professionalId: string, id: string): Promise<ProcedureRecord | null> {
-    return this.prisma.service.findFirst({
+  findOne(
+    professionalId: string,
+    id: string,
+    db: Db = this.prisma,
+  ): Promise<ProcedureRecord | null> {
+    return db.service.findFirst({
       where: { id, professionals: { some: { id: professionalId } } },
       select: SELECT,
     });

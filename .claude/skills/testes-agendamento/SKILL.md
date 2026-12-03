@@ -44,7 +44,7 @@ Para cada `CA-x.y` do briefing:
 6. "Então" afirma o **valor exato** que o critério implica (`toEqual` da lista inteira de
    horários, contagem exata). `toBeGreaterThan(0)`, `toBeTruthy()` e `.length > 0` só
    quando o critério diz literalmente "algum".
-7. Comandos: só os do guia §1.3 (`pnpm --filter api test -- -t "CA-1.15]"` etc.), a
+7. Comandos: só os do guia §1.3 (`pnpm --filter api exec jest -t "CA-1.15]"` etc.), a
    partir da raiz. Sem `\[`: no Windows o pnpm dobra a barra e o regex quebra.
 
 ## 2. Teste de regressão de bug

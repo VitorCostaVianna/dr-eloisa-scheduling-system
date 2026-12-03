@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { BLOCK_REASON_MAX, blockFormSchema } from '@sistema-agendamento/shared-types';
 import { messageFor } from '@/lib/api-errors';
@@ -29,13 +29,33 @@ async function pickMode(
   await user.click(screen.getByRole('radio', { name }));
 }
 
-function lastRequest(): { pathname: string; method: string | undefined; body: unknown } {
-  const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-  return {
+type Sent = { pathname: string; method: string | undefined; body: unknown };
+
+function sentRequests(): Sent[] {
+  return (fetchMock.mock.calls as [string, RequestInit][]).map(([url, init]) => ({
     pathname: new URL(url).pathname,
     method: init.method,
     body: JSON.parse(init.body as string),
-  };
+  }));
+}
+
+/** O único POST /blocks (a prévia, POST /blocks/preview, é outra rota). */
+function lastRequest(): Sent {
+  const posts = sentRequests().filter((r) => r.pathname === '/blocks');
+  expect(posts).toHaveLength(1);
+  return posts[0];
+}
+
+/**
+ * Tarefa 12 (RN-43): o envio passou a ser prévia -> confirmação. A prévia responde `affected`
+ * (vazio por padrão: o POST /blocks sai direto) e o POST /blocks responde 201.
+ */
+function routeBlocks(affected: unknown[] = []) {
+  fetchMock.mockImplementation(async (url: string) =>
+    new URL(url).pathname === '/blocks/preview'
+      ? jsonResponse(200, { startAt: '', endAt: '', affected })
+      : jsonResponse(201, { id: 'b1' }),
+  );
 }
 
 beforeEach(() => {
@@ -141,8 +161,8 @@ describe('[RN-42] BlockForm - dia(s) inteiro(s)', () => {
   });
 
   it('[W] 16/11 a 20/11 envia POST /blocks { kind: FULL_DAYS, fromDate, toDate } sem motivo', async () => {
-    // Dado a API respondendo 201
-    fetchMock.mockResolvedValue(jsonResponse(201, { id: 'b1' }));
+    // Dado a prévia sem afetados e a API respondendo 201
+    routeBlocks();
     const onDone = vi.fn();
     const user = userEvent.setup();
     render(<BlockForm onDone={onDone} />);
@@ -153,18 +173,24 @@ describe('[RN-42] BlockForm - dia(s) inteiro(s)', () => {
     await user.click(screen.getByRole('button', { name: 'Criar bloqueio' }));
     // Então
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2); // prévia + POST /blocks
     expect(lastRequest()).toEqual({
       pathname: '/blocks',
       method: 'POST',
-      body: { kind: 'FULL_DAYS', fromDate: '2026-11-16', toDate: '2026-11-20' },
+      body: {
+        kind: 'FULL_DAYS',
+        fromDate: '2026-11-16',
+        toDate: '2026-11-20',
+        affectedIds: [],
+        keepIds: [],
+      },
     });
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
   it('[W] um único dia (De = Até) é aceito e o motivo vai aparado', async () => {
-    // Dado a API respondendo 201
-    fetchMock.mockResolvedValue(jsonResponse(201, { id: 'b1' }));
+    // Dado a prévia sem afetados e a API respondendo 201
+    routeBlocks();
     const user = userEvent.setup();
     render(<BlockForm />);
     await pickMode(user, 'Dia(s) inteiro(s)');
@@ -180,6 +206,8 @@ describe('[RN-42] BlockForm - dia(s) inteiro(s)', () => {
       fromDate: '2026-11-16',
       toDate: '2026-11-16',
       reason: 'Congresso',
+      affectedIds: [],
+      keepIds: [],
     });
   });
 });
@@ -198,8 +226,8 @@ describe('[RN-42] BlockForm - período', () => {
   }
 
   it('[W] 09/11 09:15–09:45 envia POST /blocks PERIOD com ISO UTC (Brasília = UTC-3)', async () => {
-    // Dado a API respondendo 201
-    fetchMock.mockResolvedValue(jsonResponse(201, { id: 'b1' }));
+    // Dado a prévia sem afetados e a API respondendo 201
+    routeBlocks();
     const user = userEvent.setup();
     render(<BlockForm />);
     await fillPeriod(user, '2026-11-09', '09:15', '09:45');
@@ -214,6 +242,8 @@ describe('[RN-42] BlockForm - período', () => {
         kind: 'PERIOD',
         startAt: '2026-11-09T12:15:00.000Z',
         endAt: '2026-11-09T12:45:00.000Z',
+        affectedIds: [],
+        keepIds: [],
       },
     });
   });
@@ -277,4 +307,120 @@ describe('[RN-42] BlockForm - período', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(messageFor('VALIDATION_FAILED'));
     expect(refresh).not.toHaveBeenCalled();
   });
+});
+
+describe('[RN-43] BlockForm - prévia antes de criar', () => {
+  const affected = [
+    {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      startAt: '2026-11-17T17:00:00.000Z',
+      endAt: '2026-11-17T17:30:00.000Z',
+      patientName: 'Ana',
+      procedureName: null,
+      status: 'CONFIRMED',
+      hasEmail: false,
+    },
+  ];
+
+  async function fillAndSubmit() {
+    const user = userEvent.setup();
+    render(<BlockForm />);
+    await pickMode(user, 'Período');
+    setField('Data', '2026-11-17');
+    setField('Início', '13:30');
+    setField('Fim', '16:30');
+    await user.click(screen.getByRole('button', { name: 'Criar bloqueio' }));
+    return user;
+  }
+
+  it('[W] "Criar bloqueio" pede primeiro POST /blocks/preview com o corpo do bloqueio', async () => {
+    // Dado a prévia sem afetados
+    routeBlocks();
+    // Quando envia
+    await fillAndSubmit();
+    // Então a primeira requisição é a prévia, com o mesmo corpo do bloqueio
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(sentRequests()[0]).toEqual({
+      pathname: '/blocks/preview',
+      method: 'POST',
+      body: {
+        kind: 'PERIOD',
+        startAt: '2026-11-17T16:30:00.000Z',
+        endAt: '2026-11-17T19:30:00.000Z',
+      },
+    });
+  });
+
+  it('[W] prévia com afetados abre o diálogo e ainda não faz POST /blocks nem refresh', async () => {
+    // Dado a prévia atingindo um agendamento
+    routeBlocks(affected);
+    // Quando envia
+    await fillAndSubmit();
+    // Então o diálogo da prévia abre
+    expect(
+      await screen.findByText('Este bloqueio atinge 1 agendamento(s)', {}, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    // E só a prévia foi chamada
+    expect(sentRequests().map((r) => r.pathname)).toEqual(['/blocks/preview']);
+    expect(refresh).not.toHaveBeenCalled();
+  }, 15_000);
+
+  // CA-2.12: Dado a prévia de um bloqueio com A e B, quando um terceiro agendamento entra no
+  // período (ou A é cancelado) antes da confirmação, então a confirmação enviando
+  // `affectedIds = [A, B]` responde 409 com a lista atualizada, e nada é criado nem cancelado.
+  // Variante (revisão I-1): a prévia veio vazia, o POST /blocks direto declara `affectedIds []`
+  // e A entrou no período nesse meio-tempo. A tela deve mostrar quem foi atingido.
+  it('[CA-2.12] prévia vazia + 409 BLOCK_AFFECTED_CHANGED com [A] no POST direto: abre o diálogo com A, "Manter" desmarcado e a mensagem; confirmar manda affectedIds [A], keepIds []', async () => {
+    // Dado a prévia vazia, o 1º POST /blocks respondendo 409 com A e o 2º respondendo 201
+    const A = affected[0].id;
+    let blockPostsSoFar = 0;
+    fetchMock.mockImplementation(async (url: string) => {
+      if (new URL(url).pathname === '/blocks/preview') {
+        return jsonResponse(200, { startAt: '', endAt: '', affected: [] });
+      }
+      blockPostsSoFar += 1;
+      return blockPostsSoFar === 1
+        ? jsonResponse(409, {
+            statusCode: 409,
+            error: 'Conflict',
+            code: 'BLOCK_AFFECTED_CHANGED',
+            message: 'x',
+            details: { affected },
+          })
+        : jsonResponse(201, { id: 'b1' });
+    });
+
+    // Quando envia o bloqueio de 13:30 a 16:30
+    const user = await fillAndSubmit();
+
+    // Então o diálogo abre listando só A, com "Manter" desmarcado e a mensagem do 409
+    expect(
+      await screen.findByText('Este bloqueio atinge 1 agendamento(s)', {}, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog');
+    const items = within(dialog).getAllByRole('listitem');
+    expect(items).toHaveLength(1);
+    expect(items[0]).toHaveAttribute('data-appointment-id', A);
+    expect(items[0]).toHaveTextContent('Ana');
+    expect(within(items[0]).getByRole('checkbox', { name: 'Manter' })).not.toBeChecked();
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      messageFor('BLOCK_AFFECTED_CHANGED'),
+    );
+    // E nada foi concluído ainda
+    expect(refresh).not.toHaveBeenCalled();
+
+    // Quando confirma sem marcar nada
+    const confirm = within(dialog).getByRole('button', { name: 'Confirmar' });
+    await waitFor(() => expect(confirm).toBeEnabled(), { timeout: 3000 });
+    await user.click(confirm);
+
+    // Então o 2º POST /blocks declara A como afetado e ninguém mantido
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    const body = { kind: 'PERIOD', startAt: '2026-11-17T16:30:00.000Z', endAt: '2026-11-17T19:30:00.000Z' };
+    expect(sentRequests()).toEqual([
+      { pathname: '/blocks/preview', method: 'POST', body },
+      { pathname: '/blocks', method: 'POST', body: { ...body, affectedIds: [], keepIds: [] } },
+      { pathname: '/blocks', method: 'POST', body: { ...body, affectedIds: [A], keepIds: [] } },
+    ]);
+  }, 15_000);
 });
