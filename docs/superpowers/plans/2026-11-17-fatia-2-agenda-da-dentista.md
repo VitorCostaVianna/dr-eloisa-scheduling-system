@@ -1404,6 +1404,11 @@ Resolvidos: timeouts do Vitest (`maxWorkers`/`testTimeout`, guia §7.5); grade q
 lacunas de teste de segurança; log HTTP sem `set-cookie` e sem IP (ADR 037). Corridas
 repetidas 15× em vez de 20× (usuário). O restante da lista abaixo continua parkeado.
 
+Depois do fechamento (2026-12-03, branch `divida-pre-fatia-3`): pagos o deadlock `40P01`
+da remarcação (ADR 025, emenda), a ordem da trilha (`AppointmentEvent.seq`, ADR 038) e a
+armadilha do e2e com `PENDING` no passado. Continua aberta a dívida do `lockSchedule` sem
+`timeout` explícito: uma remarcação que espere um bloqueio grande pode estourar os 10 s (500).
+
 ## Decisões do usuário (2026-11-17)
 
 1. **Ação sem mudança** (remarcar com os mesmos valores; editar contato igual): 200 com o

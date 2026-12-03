@@ -394,7 +394,7 @@ describe('Remarcar e redimensionar (T9) — integração', () => {
       expect(events.list()).toEqual([]);
     });
 
-    // Lock de linha FOR UPDATE no agendamento (sem lockSchedule; arquitetura §2.8): as duas
+    // lockSchedule e depois lock de linha FOR UPDATE (arquitetura §2.8): as duas
     // remarcações são aplicadas em série, a segunda lendo o estado gravado pela primeira, e
     // a trilha fica encadeada com exatamente um AppointmentEvent por remarcação.
     it('corrida: duas remarcações do mesmo agendamento (15:00 e 16:00) em paralelo → ambas aplicadas, trilha encadeada, um AppointmentEvent por remarcação', async () => {

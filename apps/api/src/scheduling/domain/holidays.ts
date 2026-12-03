@@ -25,7 +25,7 @@ function pad(n: number, size: number): string {
 
 /**
  * Feriados nacionais + Belo Horizonte + segunda/terça de Carnaval (spec 9.4, RN-08/RN-09).
- * ATENÇÃO: a lista municipal precisa ser confirmada no decreto da PBH do ano.
+ * Lista municipal e Carnaval confirmados pela cliente em 2026-12-03.
  * Datas coincidentes têm os nomes unidos por " / ", na ordem desta tabela.
  */
 export function clinicHolidays(year: number): Map<LocalDate, string> {

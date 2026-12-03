@@ -132,8 +132,12 @@ describe('Editar contato e observação (T13) — integração', () => {
         toStartAt: null,
         toEndAt: null,
       });
-      expect(JSON.stringify(audit)).not.toContain('Maria Souza');
-      expect(JSON.stringify(audit)).not.toContain('Trazer exame');
+      // AppointmentEvent.seq é BigInt: JSON.stringify precisa do conversor.
+      const trail = JSON.stringify(audit, (_, v: unknown) =>
+        typeof v === 'bigint' ? v.toString() : v,
+      );
+      expect(trail).not.toContain('Maria Souza');
+      expect(trail).not.toContain('Trazer exame');
       // Então: um evento de domínio sem os valores
       const emitted = contactUpdatedEvents(events);
       expect(emitted).toHaveLength(1);

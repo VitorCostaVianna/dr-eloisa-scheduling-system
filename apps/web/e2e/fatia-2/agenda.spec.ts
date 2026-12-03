@@ -11,8 +11,11 @@ import {
 } from "../support/db";
 import { loginAsDentist } from "../support/login";
 
-// Camada P. Tarefa 9 da fatia 2. Semana fixa de 16/11/2026 (sex 20/11 = Consciência Negra),
-// a do critério; tudo inserido direto no banco de teste e apagado no fim.
+// Camada P. Tarefa 9 da fatia 2. Semana fixa de 16/11/2037 (sex 20/11 = Consciência Negra),
+// tudo inserido direto no banco de teste e apagado no fim. A semana é futura de propósito: os
+// PENDING precisam estar dentro do prazo (início no futuro, createdAt = agora, bem antes de
+// startAt − 24h; RN-23/RN-25), senão a expiração da fatia 3 os tiraria da agenda. 2037 é o
+// primeiro ano depois de 2026 em que 20/11 volta a cair numa sexta.
 //
 // Contratos assumidos para a WeekView (ver relatório da Tarefa 9):
 // - coluna do dia: `role="list"` nomeada pelo cabeçalho (id = data) — já existe desde a fatia 1;
@@ -24,10 +27,10 @@ import { loginAsDentist } from "../support/login";
 // - cabeçalho do dia (pai do elemento `id=<data>`): nome do feriado + "fechado"; desbloqueado,
 //   o texto "desbloqueado";
 // - rótulos de hora da régua: texto exato "HH:00" fora de qualquer `[data-status]`.
-const MONDAY = "2026-11-16";
-const TUESDAY = "2026-11-17";
-const WEDNESDAY = "2026-11-18";
-const FRIDAY = "2026-11-20";
+const MONDAY = "2037-11-16";
+const TUESDAY = "2037-11-17";
+const WEDNESDAY = "2037-11-18";
+const FRIDAY = "2037-11-20";
 const PX = 2; // tolerância de alinhamento (brief: 2 px)
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -126,7 +129,7 @@ test.describe("[RN-13] [RN-30] [RN-46] visão semanal", () => {
   // CA-2.15: Dado a visão semanal, então ela mostra os agendamentos com nome, horário,
   // procedimento e status (pendente visualmente distinto), bloqueios, feriados,
   // desbloqueios e as faixas de atendimento, tudo no fuso da clínica.
-  test("[CA-2.15] semana de 16/11: agendamentos, pendente distinto, bloqueio, feriado, desbloqueio e faixas na coluna certa", async ({
+  test("[CA-2.15] semana de 16/11/2037: agendamentos, pendente distinto, bloqueio, feriado, desbloqueio e faixas na coluna certa", async ({
     page,
   }) => {
     // ~8 chamadas de banco por subprocesso + duas cargas da agenda: o padrão de 30 s é curto.

@@ -419,6 +419,7 @@ describe('[RN-33] repositório de agendamento / spec 5 transição condicional',
           'toStartAt',
           'toEndAt',
           'createdAt',
+          'seq',
         ].sort(),
       );
       expect(rows[0]).toMatchObject({
@@ -428,7 +429,10 @@ describe('[RN-33] repositório de agendamento / spec 5 transição condicional',
         fromStatus: null,
         toStatus: 'PENDING',
       });
-      const serialized = JSON.stringify(rows[0]);
+      // seq é BigInt: JSON.stringify precisa do conversor.
+      const serialized = JSON.stringify(rows[0], (_, v: unknown) =>
+        typeof v === 'bigint' ? v.toString() : v,
+      );
       for (const pii of [
         'Maria Silva',
         'maria@example.com',

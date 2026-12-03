@@ -448,19 +448,20 @@ Vale para `POST /public/appointments` e `POST /appointments` (marcação direta)
 | Garantia | Mecanismo | Onde |
 |---|---|---|
 | Nunca sobrepor ocupantes (RN-33) | Exclusion constraint com o predicado da spec 6.3 | Banco; mapeada em `infra/` por `isOverlapViolation(err)`: `constructor.name === 'PrismaClientUnknownRequestError'` e `message` com `no_overlapping_appointments` (ADR 007) |
-| Regras que a constraint não vê: bloqueio, desbloqueio, horário semanal, paciente apagado pelo expurgo (spec 9.2) | `SELECT pg_advisory_xact_lock(hashtextextended('schedule:' \|\| $1, 0))` como **primeira** instrução da transação | `lockSchedule(tx, professionalId)` em: T1, marcação direta (T2), criar bloqueio (com RN-43), **desfazer** desbloqueio, editar horário semanal, expurgo (T14) |
+| Regras que a constraint não vê: bloqueio, desbloqueio, horário semanal, paciente apagado pelo expurgo (spec 9.2) | `SELECT pg_advisory_xact_lock(hashtextextended('schedule:' \|\| $1, 0))` como **primeira** instrução da transação | `lockSchedule(tx, professionalId)` em: T1, marcação direta (T2), remarcação (T9, ADR 025 emenda), criar bloqueio (com RN-43), **desfazer** desbloqueio, editar horário semanal, expurgo (T14) |
 | Limite por telefone (RN-18) | Contagem dentro da transação de T1, depois do lock | `public-booking.service` |
 | Transições job × dentista × paciente | `updateMany({ where: { id, status, <guarda de tempo> } })` + `count === 1`; 0 → relê e lança `INVALID_STATE`/`APPROVAL_EXPIRED` | `appointment.repository`. Com mais de um status em `from`, o `updateMany` roda **um status por vez, na ordem de `from`**, e o `fromStatus` do evento é o que casou; `from` deve vir na ordem do ciclo de vida (ex.: `[PENDING, CONFIRMED]`), senão uma transição concorrente pode devolver `ok: false` com `current.status` dentro de `from` |
-| Remarcação × remarcação do mesmo agendamento (T9) | Remarcação: lock de linha `SELECT … FOR UPDATE` (`tx.$queryRaw` tagged), sem `lockSchedule`; o "antes" do evento vem da leitura feita depois do lock, dentro da tx | `appointment.repository.lockById` + `reschedule-appointment.service` |
-| Limitação conhecida: remarcação × remarcação/marcação de intervalo sobreposto | A remarcação não pega `lockSchedule`; em corrida com outra remarcação ou marcação para intervalo sobreposto, pode haver deadlock na exclusion constraint (o Postgres aborta uma tx com `40P01`, hoje 500). Raro com uma dentista; reavaliar antes do go-live público (T1). O bloqueio (RN-43) também pode ser a vítima: ele cancela vários agendamentos na mesma tx e, em corrida com uma remarcação, o Postgres pode abortá-lo com `40P01` (500 em vez de 409; nada gravado). Sem tratamento de `40P01` por ora | `reschedule-appointment.service` |
+| Remarcação (T9) × remarcação, marcação e bloqueio | `lockSchedule` como primeira instrução, depois lock de linha `SELECT … FOR UPDATE` (`tx.$queryRaw` tagged); o "antes" do evento vem da leitura feita depois dos locks. Evita o deadlock `40P01` entre escritores que mexem em mais de um intervalo | `reschedule-appointment.service`, `appointment.repository.lockById` |
+| Limitação teórica (não reproduzida) | Editar contato e concluído/falta não pegam o `lockSchedule`; se o `UPDATE` deles fizer o Postgres reconferir a constraint de sobreposição, ainda pode haver `40P01` (500, nada gravado) contra uma remarcação para o mesmo intervalo | reavaliar antes do go-live público |
+| Ordem da trilha de auditoria | `AppointmentEvent.seq` (sequência do banco, ADR 038) ordena a trilha; `createdAt` é a hora de início da transação e não serve para ordenar | schema |
 | T5b × T6 com o mesmo resultado (RN-54) | As duas chamam a mesma função de repositório `cancelForApprovalTimeout(tx, id, now)` | `patient-cancellation.service`, `approval-deadline.sweeper` |
 | Um `AppointmentEvent` por transição (CA-3.17) | `INSERT` só com `count === 1`, na mesma transação | repositório |
 | Um e-mail por transição/lembrete | `Notification.dedupeKey @unique` + `createMany({ skipDuplicates: true })` | `notifications/infra` |
 
 Detalhes:
 
-- Remarcar, aprovar, recusar, cancelar e editar contato **não** pegam o `lockSchedule`
-  (remarcar e editar contato usam lock de linha `FOR UPDATE`, `lockById`): não leem
+- Aprovar, recusar, cancelar, concluído/falta e editar contato **não** pegam o `lockSchedule`
+  (editar contato usa lock de linha `FOR UPDATE`, `lockById`): não leem
   bloqueio/feriado (encaixe, RN-34) e não apagam nem criam `Patient`. Criar desbloqueio
   também não pega, porque só abre horário.
 - Nenhum I/O externo dentro da transação: o captcha é verificado antes.
