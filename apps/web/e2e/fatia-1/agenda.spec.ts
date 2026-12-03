@@ -377,10 +377,9 @@ test.describe("[P] agenda semanal", () => {
       await expect(item).toHaveCount(1);
       await expect(item).toHaveAttribute("data-status", "CONFIRMED");
       await expect(item.getByText(procedureName)).toBeVisible();
-      // Sem PII em atributos aria-*
-      await expect(page.locator(`[aria-label*="${contactName}"]`)).toHaveCount(
-        0,
-      );
+      // O nome do paciente é permitido no aria-label do botão "abrir agendamento" do painel
+      // autenticado (decisão do usuário, 2026-12-03): sem ele, encaixes no mesmo horário
+      // ficam indistinguíveis no leitor de tela. Em aria-labelledby (ids) continua fora.
       await expect(
         page.locator(`[aria-labelledby*="${contactName}"]`),
       ).toHaveCount(0);
