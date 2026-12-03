@@ -301,3 +301,97 @@ test.describe("[RN-45] selo \"fora do horário\" na visão semanal", () => {
     }
   });
 });
+
+test.describe("[RN-34] grade semanal que estica", () => {
+  // CA-2.23: Dado uma semana sem agendamento fora de 07:00–19:00, então a grade semanal vai
+  // das 07:00 às 19:00. Dado nela um encaixe (RN-34) 06:30–07:00 ou 19:00–19:45, então a grade
+  // daquela semana estica, em horas cheias, até conter o agendamento inteiro (06:00 e 20:00,
+  // nos exemplos) e ele aparece na posição do seu horário.
+  // Semana própria (23/11/2026, sem feriado), para o resto da suíte não esticar esta grade.
+  test("[CA-2.23] semana de 23/11: 07:00–19:00; com encaixes 06:30 e 19:00–19:45 estica para 06:00–20:00", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    const WEEK = "2026-11-23";
+    const TUE = "2026-11-24";
+    const WED = "2026-11-25";
+    const tag = randomUUID().slice(0, 8);
+    const early = `Cedo ${tag}`;
+    const late = `Tarde ${tag}`;
+    const ruler = (text: string) =>
+      page.getByRole("region", { name: "Agenda semanal" }).getByText(text, { exact: true });
+    const hourHeight = async () => (await hourLineY(page, 18)) - (await hourLineY(page, 17));
+    try {
+      // Dado a semana sem agendamento fora de 07:00–19:00
+      await loginAsDentist(page);
+      await page.goto(`/dashboard/agenda?semana=${WEEK}`);
+
+      // Então a grade vai das 07:00 às 19:00
+      const before = await boxOf(dayColumn(page, TUE), "coluna de terça");
+      await expect(ruler("06:00")).toHaveCount(0);
+      await expect(ruler("19:00")).toHaveCount(0);
+      expect(
+        Math.abs(before.y - (await hourLineY(page, 7))),
+        "topo da grade na linha de 07:00",
+      ).toBeLessThanOrEqual(PX);
+      expect(
+        Math.abs(before.y + before.height - ((await hourLineY(page, 18)) + (await hourHeight()))),
+        "base da grade em 19:00",
+      ).toBeLessThanOrEqual(PX);
+
+      // Dado nela um encaixe 06:30–07:00 (terça) e outro 19:00–19:45 (quarta)
+      insertAppointment({
+        contactName: early,
+        startAt: clinicLocalToIso(TUE, "06:30"),
+        endAt: clinicLocalToIso(TUE, "07:00"),
+      });
+      insertAppointment({
+        contactName: late,
+        startAt: clinicLocalToIso(WED, "19:00"),
+        endAt: clinicLocalToIso(WED, "19:45"),
+      });
+      await page.reload();
+
+      // Então a grade estica, em horas cheias, de 06:00 a 20:00
+      const tueCol = await boxOf(dayColumn(page, TUE), "coluna de terça esticada");
+      const wedCol = await boxOf(dayColumn(page, WED), "coluna de quarta esticada");
+      expect(
+        Math.abs(tueCol.y - (await hourLineY(page, 6))),
+        "topo da grade na linha de 06:00",
+      ).toBeLessThanOrEqual(PX);
+      await expect(ruler("20:00")).toHaveCount(0);
+      const hour = await hourHeight();
+      const end = (await hourLineY(page, 19)) + hour;
+      expect(
+        Math.abs(tueCol.y + tueCol.height - end),
+        "base da grade em 20:00",
+      ).toBeLessThanOrEqual(PX);
+
+      // E cada encaixe aparece inteiro, dentro da coluna e na posição do seu horário
+      const earlyBox = await boxOf(
+        dayColumn(page, TUE).locator("[data-status]").filter({ hasText: early }),
+        "encaixe 06:30–07:00",
+      );
+      expectInsideColumn(earlyBox, tueCol, "encaixe 06:30–07:00");
+      await expectSpan(page, earlyBox, "06:30", "07:00", "encaixe 06:30–07:00");
+
+      const lateBox = await boxOf(
+        dayColumn(page, WED).locator("[data-status]").filter({ hasText: late }),
+        "encaixe 19:00–19:45",
+      );
+      expectInsideColumn(lateBox, wedCol, "encaixe 19:00–19:45");
+      const nineteen = await hourLineY(page, 19);
+      expect(
+        Math.abs(lateBox.y - nineteen),
+        `19:00–19:45: topo ${lateBox.y} vs linha 19:00 ${nineteen}`,
+      ).toBeLessThanOrEqual(PX);
+      expect(
+        Math.abs(lateBox.height - hour * 0.75),
+        `19:00–19:45: altura ${lateBox.height} vs 45 min ${hour * 0.75}`,
+      ).toBeLessThanOrEqual(PX);
+    } finally {
+      deleteAppointmentsByContactName(early);
+      deleteAppointmentsByContactName(late);
+    }
+  });
+});

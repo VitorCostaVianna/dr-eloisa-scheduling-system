@@ -29,7 +29,7 @@ function calendarWith(appointments: CalendarAppointmentDto[]): CalendarResponse 
 
 afterEach(cleanup);
 
-describe('[RN-45] botão de abrir identifica o agendamento na visão semanal', () => {
+describe('[RN-33] botão de abrir identifica o agendamento na visão semanal', () => {
   // Achado I1 (sem CA): dois agendamentos no mesmo horário, fora do horário de atendimento
   // (selo da RN-45), com nomes diferentes. Cada botão de abrir tem nome acessível próprio, com
   // horário, paciente e procedimento, e o `title` traz o nome completo que o bloco trunca.

@@ -43,7 +43,7 @@ function calendar(appointments: CalendarAppointmentDto[]): CalendarResponse {
 
 afterEach(cleanup);
 
-describe('[RN-45] bloco clicável identifica o agendamento (apoio)', () => {
+describe('[RN-33] bloco clicável identifica o agendamento (apoio)', () => {
   it('[W] aria-label e title com horário, nome completo e procedimento', () => {
     render(
       <AppointmentDialogProvider procedures={[]}>

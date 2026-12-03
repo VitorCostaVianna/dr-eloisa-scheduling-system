@@ -5,7 +5,12 @@ import type {
 } from "@sistema-agendamento/shared-types";
 import { addDays, formatClinicDate, formatTimeRange } from "@/lib/clinic-time";
 import { buttonVariants } from "@/components/ui/button";
-import { layoutWeek, SLOT_MINUTES, type PositionedItem } from "./week-layout";
+import {
+  gridBounds,
+  layoutWeek,
+  SLOT_MINUTES,
+  type PositionedItem,
+} from "./week-layout";
 import { AppointmentBlockTrigger } from "./appointment-block-trigger";
 import { WeekSlotPicker } from "./week-slot-picker";
 
@@ -15,11 +20,7 @@ export interface WeekViewProps {
   weekStart: string;
 }
 
-const FIRST_MINUTE = 7 * 60;
-const LAST_MINUTE = 19 * 60;
-const SLOT_COUNT = (LAST_MINUTE - FIRST_MINUTE) / SLOT_MINUTES;
 const SLOT_REM = 1.25;
-const ROWS = `repeat(${SLOT_COUNT}, ${SLOT_REM}rem)`;
 
 const STATUS_STYLE: Record<CalendarAppointmentDto["status"], string> = {
   PENDING: "border-dashed border-amber-500 bg-amber-50 text-amber-950",
@@ -55,15 +56,22 @@ const rowOf = (item: PositionedItem) => ({
  * os dois só agem dentro do AppointmentDialogProvider.
  */
 export function WeekView({ calendar, weekStart }: WeekViewProps) {
+  const { firstMinute, lastMinute } = gridBounds(calendar);
+  const rows = `repeat(${(lastMinute - firstMinute) / SLOT_MINUTES}, ${SLOT_REM}rem)`;
   const { bands, blocks, appointments } = layoutWeek(calendar, {
-    firstMinute: FIRST_MINUTE,
-    lastMinute: LAST_MINUTE,
+    firstMinute,
+    lastMinute,
+  });
+  // Feriado fechado não tem atendimento, embora a API mande as faixas (CA-2.24).
+  const openBands = bands.filter((b) => {
+    const { holiday } = calendar.days[b.dayIndex];
+    return !holiday || holiday.overridden;
   });
   const appointmentById = new Map(calendar.appointments.map((a) => [a.id, a]));
   const blockById = new Map(calendar.blocks.map((b) => [b.id, b]));
   const hours = Array.from(
-    { length: (LAST_MINUTE - FIRST_MINUTE) / 60 },
-    (_, i) => FIRST_MINUTE / 60 + i,
+    { length: (lastMinute - firstMinute) / 60 },
+    (_, i) => firstMinute / 60 + i,
   );
   const linkClass = buttonVariants({ variant: "outline", size: "sm" });
 
@@ -102,7 +110,7 @@ export function WeekView({ calendar, weekStart }: WeekViewProps) {
             </div>
           ))}
 
-          <div className="grid" style={{ gridTemplateRows: ROWS }}>
+          <div className="grid" style={{ gridTemplateRows: rows }}>
             {hours.map((h, i) => (
               <span
                 key={h}
@@ -122,11 +130,11 @@ export function WeekView({ calendar, weekStart }: WeekViewProps) {
                 aria-labelledby={day.date}
                 className="grid rounded border bg-background"
                 style={{
-                  gridTemplateRows: ROWS,
+                  gridTemplateRows: rows,
                   gridTemplateColumns: "minmax(0,1fr)",
                 }}
               >
-                {bands
+                {openBands
                   .filter((b) => b.dayIndex === dayIndex)
                   .map((b) => (
                     <div
@@ -220,8 +228,8 @@ export function WeekView({ calendar, weekStart }: WeekViewProps) {
               </div>
               <WeekSlotPicker
                 date={day.date}
-                firstMinute={FIRST_MINUTE}
-                lastMinute={LAST_MINUTE}
+                firstMinute={firstMinute}
+                lastMinute={lastMinute}
               />
             </div>
           ))}
