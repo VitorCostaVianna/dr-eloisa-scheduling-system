@@ -3,6 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { Prisma } from '@prisma/client';
 import type { RescheduleAppointmentRequest } from '@sistema-agendamento/shared-types';
 import { DomainError } from '../../common/errors/domain-error';
+import { lockSchedule } from '../../common/prisma/advisory-lock';
 import { isOverlapViolation } from '../../common/prisma/prisma-errors';
 import { CLOCK, type Clock } from '../../common/time/clock';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -27,6 +28,8 @@ import { ProcedureRepository } from '../infra/procedure.repository';
 import { toConflictDto } from './conflict-dto';
 import type { AppointmentView } from './direct-booking.service';
 
+// maxWait: espera por uma conexão do pool (igual ao pool_timeout=10 do DATABASE_URL).
+// timeout: cobre a espera pelo lock da agenda + o trabalho da transação (padrão do Prisma: 5 s).
 const TX_OPTIONS = { timeout: 10_000, maxWait: 10_000 } as const;
 
 interface Outcome {
@@ -100,8 +103,11 @@ export class RescheduleAppointmentService {
     },
   ): Promise<Outcome> {
     const { req, startAt, endAt, now } = ctx;
-    // Lock da linha antes da leitura: o "antes" da guarda e do evento é o estado confirmado
-    // pela última remarcação concorrente (arquitetura §2.8).
+    // Primeira instrução: a remarcação muda a ocupação, então entra na mesma fila de marcação e
+    // bloqueio. Sem isso, ela e o bloqueio da RN-43 podem fechar um ciclo (40P01, arquitetura §2.8).
+    await lockSchedule(tx, professionalId);
+    // Lock da linha antes da leitura: cancelar e editar contato não pegam o lock da agenda, e o
+    // "antes" da guarda e do evento tem de ser o estado confirmado (arquitetura §2.8).
     await this.appointments.lockById(tx, professionalId, id);
     const a = await this.appointments.findById(tx, professionalId, id);
     if (!a) throw new DomainError('NOT_FOUND');

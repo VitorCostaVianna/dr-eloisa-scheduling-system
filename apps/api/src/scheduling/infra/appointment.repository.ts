@@ -184,8 +184,9 @@ export class AppointmentRepository {
   }
 
   /**
-   * Lock de linha (`FOR UPDATE`) para serializar mudanças do mesmo agendamento sem lockSchedule
-   * (arquitetura §2.8). Deve vir antes da leitura que fornece o "antes" da guarda e do evento.
+   * Lock de linha (`FOR UPDATE`) para serializar mudanças do mesmo agendamento (arquitetura
+   * §2.8), inclusive com ações que não pegam o lockSchedule. Deve vir antes da leitura que
+   * fornece o "antes" da guarda e do evento; quem também usa lockSchedule o toma antes deste.
    */
   async lockById(
     tx: Prisma.TransactionClient,

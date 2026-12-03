@@ -147,7 +147,7 @@ export class ScheduleConfigService {
             },
           });
           if (!result.ok) {
-            // Remarcado/cancelado em paralelo (essas ações não pegam o lock): rollback total.
+            // Cancelado em paralelo (o cancelamento não pega o lock da agenda): rollback total.
             // O rollback desfaz os cancelamentos já feitos nesta tx: eles voltam à lista.
             const done = new Set(cancelled.map((c) => c.appointmentId));
             const fresh = await this.affectedIn(

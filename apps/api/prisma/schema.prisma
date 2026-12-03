@@ -262,6 +262,9 @@ model AppointmentEvent {
   toEndAt     DateTime?          @db.Timestamptz(3)
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
+  // Ordem da trilha: gerada no INSERT, não depende do início da transação como o createdAt.
+  // Uso interno: BigInt não sai em resposta HTTP nem em payload de evento.
+  seq       BigInt   @unique @default(autoincrement())
 
   @@index([appointmentId])
 }
