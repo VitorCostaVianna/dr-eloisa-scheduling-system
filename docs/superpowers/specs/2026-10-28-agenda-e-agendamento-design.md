@@ -812,7 +812,7 @@ Nenhuma rota pública nova.
 - **CA-2.5** Dado segunda 09/11, quando ela marca às 11:30 (almoço), às 07:00, às 17:30, num
   sábado, em 20/11 (feriado) ou dentro de um bloqueio, então é aceito (encaixe, RN-34) e a
   tela mostrou o aviso correspondente antes de salvar.
-- **CA-2.6** Dado um `CONFIRMED` 09:00–09:30, quando ela o arrasta para 15:00, então ele
+- **CA-2.6** Dado um `CONFIRMED` 09:00–09:30, quando ela o move para 15:00, então ele
   fica 15:00–15:30, continua `CONFIRMED`, e há exatamente um `AppointmentEvent`
   `rescheduled` com início/fim de antes e depois. Dado que ela só estica para 15:00–16:15,
   então o evento é o mesmo tipo `rescheduled`.
@@ -867,6 +867,12 @@ Nenhuma rota pública nova.
   ou observação, então 422 `ALREADY_STARTED` (já iniciado) ou 409 `INVALID_STATE`
   (encerrado) **(decisão de design)**. Dado o corpo da edição com campo `phone`, então 400
   (`forbidNonWhitelisted`).
+- **CA-2.23** Dado uma semana sem agendamento fora de 07:00–19:00, então a grade semanal vai
+  das 07:00 às 19:00. Dado nela um encaixe (RN-34) 06:30–07:00 ou 19:00–19:45, então a grade
+  daquela semana estica, em horas cheias, até conter o agendamento inteiro (06:00 e 20:00,
+  nos exemplos) e ele aparece na posição do seu horário **(usuário, 2026-12-02)**.
+- **CA-2.24** Dado um feriado fechado, então o dia não mostra as faixas de atendimento. Dado
+  que ela desbloqueia o feriado (RN-46), então as faixas aparecem **(usuário, 2026-12-02)**.
 
 ### Fatia 3 — Pedido online
 

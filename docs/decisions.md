@@ -1129,6 +1129,32 @@ Marcar os três jobs como obrigatórios na proteção do `main`, com cuidado com
 
 ---
 
+## 037 — Dados no log HTTP e no aviso de bloqueio (fatia 2)
+
+**Status:** Aceita (usuário, 2026-12-03).
+
+**Contexto:** a revisão de fechamento da fatia 2 achou que o `pino-http` gravava o
+`set-cookie` das respostas de login e refresh (tokens de sessão) e o IP do cliente. A
+revisão final notou que a lista de afetados do bloqueio (RN-43) devolve mais do que o
+"horário e nome" autorizado no `CLAUDE.md` §4.1.
+
+**Decisão:**
+1. `pinoHttp.redact` oculta `authorization`, `cookie`, `res.headers["set-cookie"]`,
+   `req.remoteAddress`, `req.remotePort` e os cabeçalhos `x-forwarded-for`, `x-real-ip` e
+   `forwarded`. Prova: `test/e2e/security/http-log-secrets.e2e-spec.ts`.
+2. A lista de afetados mantém nome, horário, procedimento, status e `hasEmail`, só no painel
+   autenticado.
+
+3. O botão que abre o agendamento na agenda (painel autenticado) pode levar horário, nome e
+   procedimento no `aria-label`, para o leitor de tela distinguir os blocos. A decisão vale só
+   para esse botão.
+
+**Consequências:** o log não serve para investigar abuso por IP (o throttle continua usando o
+IP em memória). Ao escolher a hospedagem, conferir cabeçalhos próprios do proxy (ex.:
+`cf-connecting-ip`, `true-client-ip`) e acrescentá-los à lista.
+
+---
+
 ## Índice rápido
 
 | # | Decisão | Área |
@@ -1169,3 +1195,4 @@ Marcar os três jobs como obrigatórios na proteção do `main`, com cuidado com
 | 034 | Throttlers `default` + `hourly` em memória (proposta) | Segurança |
 | 035 | `libphonenumber-js@1.13.11`, a mesma do `class-validator` | Backend |
 | 036 | Pipeline de CI em GitHub Actions, três camadas (proposta) | Infra/Testes |
+| 037 | Log HTTP sem cookies de sessão nem IP; campos da lista de afetados do bloqueio | Segurança/LGPD |

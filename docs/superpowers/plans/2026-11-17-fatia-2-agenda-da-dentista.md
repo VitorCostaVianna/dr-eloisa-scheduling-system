@@ -1397,6 +1397,13 @@ Revisar na revisão final da fatia (Tarefa 13); nenhum bloqueia:
   - No 409 do `POST /blocks` direto sem lista válida, o form mostra "Revise antes de confirmar" sem
     lista (clicar de novo em "Criar bloqueio" refaz a prévia).
 
+## Fechamento (Tarefa 13, 2026-12-02/03)
+
+Resolvidos: timeouts do Vitest (`maxWorkers`/`testTimeout`, guia §7.5); grade que estica
+(CA-2.23); feriado fechado sem faixas (CA-2.24); M3 da Tarefa 4; tag `[RN-45]` → `[RN-33]`;
+lacunas de teste de segurança; log HTTP sem `set-cookie` e sem IP (ADR 037). Corridas
+repetidas 15× em vez de 20× (usuário). O restante da lista abaixo continua parkeado.
+
 ## Decisões do usuário (2026-11-17)
 
 1. **Ação sem mudança** (remarcar com os mesmos valores; editar contato igual): 200 com o

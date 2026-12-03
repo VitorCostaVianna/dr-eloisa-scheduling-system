@@ -54,7 +54,7 @@ Banco de teste: aplicado automaticamente pelo `globalSetup`; à mão só se prec
 | Lint | `pnpm lint` (o do api usa `--fix` e **altera arquivos**; conferir `git status`) | existe |
 | Build | `pnpm build` | existe |
 | Unit (api) | `pnpm --filter api test` | existe |
-| Um critério | `pnpm --filter api test -- -t "CA-1.1]"` (o `]` final impede que `CA-1.1` case com `CA-1.10`; não use `\[`: no Windows o pnpm dobra a barra e o regex quebra) | existe |
+| Um critério | `pnpm --filter api exec jest -t "CA-1.1]"` (o `]` final impede que `CA-1.1` case com `CA-1.10`; não use `\[`: no Windows o pnpm dobra a barra e o regex quebra) | existe |
 | E2E da API | `pnpm --filter api test:e2e` (com `--runInBand`) | existe |
 | Integração | `pnpm --filter api test:int` | existe |
 | Typecheck | `pnpm typecheck` | existe |
@@ -405,7 +405,7 @@ comm -23 \
 | Fatia | U | I | E | W | P | M |
 |---|---|---|---|---|---|---|
 | 1 | 1.1–1.4, 1.6–1.14, 1.16, 1.17, 1.23, 1.24 | 1.13, 1.15, 1.18, 1.20 | 1.5, 1.6, 1.8, 1.18, 1.19, 1.21–1.23, 1.25, 1.26 | — | 1.8, 1.23, 1.26 | — |
-| 2 | 2.5, 2.8, 2.10, 2.17, 2.19, 2.20 | 2.1, 2.9, 2.11, 2.12, 2.17 | 2.1–2.3, 2.5–2.14, 2.16, 2.18–2.21 | 2.5 | 2.15 | — |
+| 2 | 2.2, 2.5, 2.8–2.12, 2.17, 2.19–2.21 | 2.1–2.3, 2.6–2.14, 2.16–2.22 | 2.1–2.3, 2.5–2.14, 2.16–2.22 | 2.2, 2.3, 2.5, 2.10–2.12, 2.14–2.16, 2.21, 2.23, 2.24 | 2.1, 2.5, 2.6, 2.9, 2.11, 2.15, 2.18, 2.23 | — |
 | 3 | 3.13–3.16, 3.28, 3.32 | 3.5, 3.13–3.17, 3.29, 3.30, 3.32, 3.34 | 3.1–3.12, 3.18–3.21, 3.23–3.28, 3.31, 3.33, 3.34 | 3.3, 3.22 | 3.1, 3.2, 3.7, 3.18, 3.19, 3.21, 3.22 | — |
 | 4 | 4.6–4.8, 4.11, 4.13, 4.15–4.19 | 4.1–4.12, 4.15–4.20 | — | — | 4.1 | 4.14 |
 
@@ -496,7 +496,10 @@ Notas para os critérios difíceis:
 - Pool de teste com `connection_limit=5`: até ~4 operações concorrentes; acima disso, o
   lock consultivo pode travar o teste.
 - Na primeira vez, repetir 20×:
-  `for i in $(seq 20); do pnpm --filter api test:int -- -t "CA-3.5]" || break; done`.
+  `for i in $(seq 20); do pnpm --filter api exec jest --config ./test/jest-int.json --runInBand -t "CA-3.5]" || break; done`.
+  Não use `pnpm --filter api test:int -- -t …`: o pnpm 9 repassa o `--` ao Jest, `-t` vira
+  padrão de arquivo e, com `--passWithNoTests`, zero testes sai com código 0. Confira sempre
+  a contagem de testes executados.
 
 <a id="4-7-frontend"></a>
 ### 4.7 Testes do frontend
@@ -719,6 +722,11 @@ só o lint, que no CI não leva `--fix`.
 - Teste que muda `process.env.TZ` precisa restaurar o valor.
 - `Notification.createdAt` pelo default do banco quebra os testes da RN-63; grave com o
   `Clock`.
+- Vitest do web com um worker por núcleo (o padrão) disputa CPU: cada worker monta o próprio
+  jsdom, a suíte não termina antes e o primeiro teste de cada arquivo (render a frio) passa
+  de 5 s, num arquivo diferente a cada rodada. Por isso o `vitest.config.mts` limita
+  `maxWorkers` a 3 e usa `testTimeout` de 15 s. Antes de aumentar o timeout de um teste,
+  rode o arquivo sozinho: se também for lento, a causa é espera real, não carga.
 
 <a id="7-6-dependencias"></a>
 ### 7.6 Dependências e ambiente

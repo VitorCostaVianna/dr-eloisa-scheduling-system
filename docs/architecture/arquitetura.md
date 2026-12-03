@@ -176,7 +176,11 @@ apps/api/src/
       schedule-config.service.ts       # horário semanal, bloqueios (+ RN-43)
       holiday-overrides.service.ts     # RN-46
       availability.service.ts
-      dentist-appointments.service.ts  # T2, T3, T4, T9, T11, T12, T13
+      direct-booking.service.ts        # T2 (um caso de uso por classe)
+      reschedule-appointment.service.ts, cancel-appointment.service.ts      # T9, T11
+      mark-appointment-outcome.service.ts, edit-appointment-contact.service.ts  # T12, T13
+      appointment-preview.service.ts, appointment-detail.service.ts, patient-lookup.service.ts
+      calendar.service.ts              # agenda semanal
       public-booking.service.ts        # T1
       patient-cancellation.service.ts  # lookup, T5, T5b, T10
       approval-deadline.sweeper.ts     # T6, T8
@@ -370,7 +374,7 @@ O front decide por `code` (`apps/web/src/lib/api-errors.ts` → texto pt-BR). A 
 | 409 | `APPOINTMENT_OVERLAP` | Exclusion constraint (painel) | `{ conflicts[] }` com nome | RN-33, CA-2.3, CA-2.7, CA-3.26 |
 | 409 | `INVALID_STATE` | `UPDATE` condicional com 0 linhas; agendamento encerrado | `{ currentStatus }` | spec 5, CA-2.14, CA-2.21, CA-3.19 |
 | 409 | `APPROVAL_EXPIRED` | Aprovar, recusar ou editar contato de `PENDING` depois do prazo ou do início | `{ currentStatus }` | RN-26, CA-3.14, CA-3.34 |
-| 409 | `BLOCK_AFFECTED_CHANGED` | `affectedIds` enviado ≠ recalculado | `{ affected[] }` | RN-43, CA-2.12 |
+| 409 | `BLOCK_AFFECTED_CHANGED` | `affectedIds` enviado ≠ recalculado | `{ affected[] }` (horário, nome, procedimento, status, `hasEmail`; ADR 037) | RN-43, CA-2.12 |
 | 409 | `PROCEDURE_NAME_TAKEN` | Nome repetido entre ativos | — | RN-40, CA-1.18 |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | Mutação com `Content-Type` não JSON | — | spec 10.1, CA-3.33 |
 | 422 | `BOOKING_NOT_ALLOWED` | 3º pendente futuro do telefone; mensagem genérica | nenhum | RN-16, RN-18, CA-3.9 |
@@ -973,7 +977,7 @@ A spec (7) fixa só **quais** rotas são públicas. Mutações exigem JSON (spec
 | 1 | `GET /blocks?from&to` · `POST /blocks` · `DELETE /blocks/:id` | `{ kind: 'FULL_DAYS', fromDate, toDate } \| { kind: 'PERIOD', startAt, endAt }`, `reason?` | RN-42, RN-44, CA-1.15 |
 | 1 | `GET /holidays?year` · `POST /holiday-overrides { date }` · `DELETE /holiday-overrides/:date` | Feriados com estado; desbloquear (idempotente: repetido devolve a mesma linha, CA-1.25); desfazer | RN-08, RN-46 |
 | 1 | `GET /calendar?from&to` | Faixas, feriados, desbloqueios, bloqueios; agendamentos ocupantes já na fatia 1, leitura mínima (`AppointmentReadRepository`: `onHoliday`, `outsideWorkingHours`, `procedureName`; CA-1.19, CA-1.26); divergência e ações a partir da fatia 2 | CA-1.8, CA-1.23, CA-1.26, CA-2.15 |
-| 2 | `POST /blocks/preview` · `POST /blocks` com `{ affectedIds, keepIds }` | Prévia e confirmação | RN-43 |
+| 2 | `POST /blocks/preview` · `POST /blocks` com `affectedIds?`, `keepIds?` | Prévia e confirmação | RN-43 |
 | 2 | `POST /patients/lookup` `{ phone }` | Paciente pelo telefone normalizado; `POST` e não `GET` porque o telefone é dado pessoal e não pode ir na URL (log de acesso, histórico, `Referer`; CLAUDE.md §4.1) | RN-15, CA-2.2 |
 | 2 | `POST /appointments/preview` | `{ startAt, durationMinutes, excludeAppointmentId? }` → `{ warnings[], conflicts[] }` | RN-33, RN-34 |
 | 2 | `POST /appointments` | T2 com `idempotencyKey` | RN-17, RN-30, RN-37 |
@@ -1074,10 +1078,10 @@ Token inexistente, malformado ou expurgado: 404 `INVALID_LINK` (CA-3.20).
 | Camada | O que entra |
 |---|---|
 | Domínio | `appointment-rules` (T2, T9, T11, T12, T13), `block-impact`, `contact-edit`, `manual-slot-warnings`, `cancellation-token`, `phone` (+ `libphonenumber-js`) |
-| Application | `dentist-appointments`, RN-43 em `schedule-config`, `AppointmentEvent`, emissão de eventos (sem listener), `EventEmitterModule` |
+| Application | `direct-booking`, `reschedule-appointment`, `cancel-appointment`, `mark-appointment-outcome`, `edit-appointment-contact`, `appointment-preview`, `appointment-detail`, `patient-lookup`; RN-43 em `schedule-config`, `AppointmentEvent`, emissão de eventos (sem listener), `EventEmitterModule` |
 | HTTP | `/appointments` (criar com idempotência, preview, schedule, contact, cancel, complete, no-show, detalhe), `/patients/lookup`, `/blocks/preview` |
 | Web | `WeekView` completa e diálogos; prévia de bloqueio com "manter" |
-| Critérios | CA-2.1..2.21 (CA-2.4 removido → CA-3.26) |
+| Critérios | CA-2.1..2.24 (CA-2.4 removido → CA-3.26) |
 
 ### 7.3 Fatia 3 — Pedido online
 
@@ -1135,7 +1139,7 @@ flowchart LR
 | SQL | Prisma tipado ou `$queryRaw` com template tag; `*Unsafe` proibido (lint) | revisão |
 | E-mail | Assunto fixo, tag `html` com escape, sem CR/LF, sem dado em cabeçalho, sem `notes` | CA-4.13, CA-4.19 |
 | XSS | React; `dangerouslySetInnerHTML` proibido (lint `react/no-danger`) | revisão |
-| Logs sem PII | `redact` de `req.body`/`res.body` nas rotas públicas e de agendamento (spec 10.7); nunca logar DTO; `lastError` sanitizado | CA-3.21, CA-4.12 (log capturado) |
+| Logs sem PII | corpos de requisição/resposta não são serializados pelo `pino-http` (spec 10.7); `redact` de `authorization`, cookies (inclusive `set-cookie`) e IP do cliente (ADR 037, `http-log-secrets.e2e-spec.ts`); nunca logar DTO; `lastError` sanitizado | CA-3.21, CA-4.12 (log capturado) |
 | Retenção LGPD | `purge.job` diário (T14) | CA-3.29, CA-3.30 |
 | Auditoria | `AppointmentEvent`; log `block.deleted` e `holiday_override.deleted` sem motivo | CA-2.6, CA-2.18, CA-3.17 |
 
