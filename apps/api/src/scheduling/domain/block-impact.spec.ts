@@ -1,10 +1,17 @@
 import { affectedByBlock, validateKeepIds } from './block-impact';
 import { clinicInstant } from '../../../test/support/clock';
 
-function occ(id: string, status: string, start: string, end: string) {
+function occ(
+  id: string,
+  status: string,
+  start: string,
+  end: string,
+  createdAt = '2026-11-01 10:00',
+) {
   return {
     id,
     status,
+    createdAt: clinicInstant(createdAt),
     start: clinicInstant(start),
     end: clinicInstant(end),
   };
@@ -63,6 +70,49 @@ describe('[RN-43] agendamentos afetados por bloqueio', () => {
       occ('depois', 'CONFIRMED', '2026-11-10 00:30', '2026-11-10 01:00'),
     ];
     expect(affectedByBlock(block, occupants, now)).toEqual(['depois']);
+  });
+
+  // CA-3.34: PENDING criado com mais de 24h, "agora" >= startAt − 24h e job sem rodar:
+  // a prévia do bloqueio não o lista.
+  it('[CA-3.34] PENDING antecipado com prazo vencido fica de fora; o CONFIRMED no mesmo horário relativo entra', () => {
+    const now = clinicInstant('2026-11-09 14:30');
+    const occupants = [
+      occ('vencido', 'PENDING', '2026-11-10 14:30', '2026-11-10 15:00'),
+      occ('confirmado', 'CONFIRMED', '2026-11-10 14:00', '2026-11-10 14:30'),
+    ];
+    expect(affectedByBlock(tuesdayBlock, occupants, now)).toEqual([
+      'confirmado',
+    ]);
+  });
+
+  it('[CA-3.34] um minuto antes do prazo o PENDING ainda é listado', () => {
+    const now = clinicInstant('2026-11-09 14:29');
+    expect(
+      affectedByBlock(
+        tuesdayBlock,
+        [occ('aberto', 'PENDING', '2026-11-10 14:30', '2026-11-10 15:00')],
+        now,
+      ),
+    ).toEqual(['aberto']);
+  });
+
+  it('PENDING em cima da hora, ainda não iniciado, continua listado', () => {
+    const now = clinicInstant('2026-11-10 10:00');
+    expect(
+      affectedByBlock(
+        tuesdayBlock,
+        [
+          occ(
+            'em-cima',
+            'PENDING',
+            '2026-11-10 14:30',
+            '2026-11-10 15:00',
+            '2026-11-10 09:00',
+          ),
+        ],
+        now,
+      ),
+    ).toEqual(['em-cima']);
   });
 
   it('sem ocupantes: lista vazia', () => {

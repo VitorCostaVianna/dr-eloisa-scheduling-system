@@ -1,15 +1,38 @@
-// Guardas das transições da fatia 2 (lançam DomainError).
+// Prazos e guardas das transições (as guardas lançam DomainError).
 import {
   MANUAL_MAX_MINUTES,
   MANUAL_STEP_MINUTES,
+  type CancelReasonName,
   type DentistAction,
 } from '@sistema-agendamento/shared-types';
 import { DomainError } from '../../common/errors/domain-error';
 import type { AppointmentStatusName } from './statuses';
 
+// Antecedência do prazo de aprovação, em tempo absoluto (RN-23).
+const APPROVAL_LEAD_MS = 24 * 60 * 60 * 1000;
+
 export interface AppointmentTimeState {
   status: AppointmentStatusName;
   startAt: Date;
+}
+
+export interface PendingTimes {
+  createdAt: Date;
+  startAt: Date;
+}
+
+export type RequestTimeState = AppointmentTimeState & PendingTimes;
+
+// createdAt só importa para PENDING (RN-23 a RN-26).
+export type DentistTimeState = RequestTimeState;
+
+export type PendingOutcome = 'OPEN' | 'APPROVAL_TIMEOUT' | 'EXPIRED';
+
+export type PatientCancelPath = 'T5' | 'T5b' | 'T10' | 'DENIED';
+
+export interface EffectiveStatus {
+  status: AppointmentStatusName;
+  cancelReason?: CancelReasonName;
 }
 
 /** RN-30: inteiro, múltiplo de MANUAL_STEP_MINUTES, 15..MANUAL_MAX_MINUTES, senão INVALID_DURATION. */
@@ -65,16 +88,97 @@ export function assertCanMarkOutcome(a: AppointmentTimeState, now: Date): void {
   if (!hasStarted(a.startAt, now)) throw new DomainError('OUTCOME_TOO_EARLY');
 }
 
-export function assertCanEditContact(a: AppointmentTimeState, now: Date): void {
+export function assertCanEditContact(a: DentistTimeState, now: Date): void {
+  if (a.status === 'PENDING') return assertWithinDeadline(a, now);
   assertConfirmedNotStarted(a, now);
 }
 
 export function allowedDentistActions(
-  a: AppointmentTimeState,
+  a: DentistTimeState,
   now: Date,
 ): DentistAction[] {
+  if (a.status === 'PENDING') {
+    return pendingOutcome(a, now) === 'OPEN'
+      ? ['APPROVE', 'REJECT', 'EDIT_CONTACT']
+      : [];
+  }
   if (a.status !== 'CONFIRMED') return [];
   return hasStarted(a.startAt, now)
     ? ['COMPLETE', 'NO_SHOW']
     : ['RESCHEDULE', 'CANCEL', 'EDIT_CONTACT'];
+}
+
+/** Prazo de aprovação: startAt − 24h, tempo absoluto (RN-23). */
+export function approvalDeadline(startAt: Date): Date {
+  return new Date(startAt.getTime() - APPROVAL_LEAD_MS);
+}
+
+/** createdAt >= approvalDeadline(startAt) (RN-24). */
+export function isLastMinuteRequest(createdAt: Date, startAt: Date): boolean {
+  return createdAt >= approvalDeadline(startAt);
+}
+
+/** Desfecho de um PENDING em `now`; vale a regra que venceu primeiro (RN-23 a RN-25). */
+export function pendingOutcome(a: PendingTimes, now: Date): PendingOutcome {
+  if (isLastMinuteRequest(a.createdAt, a.startAt)) {
+    return hasStarted(a.startAt, now) ? 'EXPIRED' : 'OPEN';
+  }
+  return now >= approvalDeadline(a.startAt) ? 'APPROVAL_TIMEOUT' : 'OPEN';
+}
+
+/** Estado que o paciente vê, mesmo sem o job ter rodado (RN-54). */
+export function effectiveStatus(
+  a: RequestTimeState & { cancelReason?: CancelReasonName | null },
+  now: Date,
+): EffectiveStatus {
+  if (a.status === 'PENDING') {
+    const outcome = pendingOutcome(a, now);
+    if (outcome === 'APPROVAL_TIMEOUT') {
+      return { status: 'CANCELLED', cancelReason: 'APPROVAL_TIMEOUT' };
+    }
+    return { status: outcome === 'EXPIRED' ? 'EXPIRED' : 'PENDING' };
+  }
+  return {
+    status: a.status,
+    ...(a.cancelReason ? { cancelReason: a.cancelReason } : {}),
+  };
+}
+
+/** Transição do cancelamento pelo link: T5, T5b, T10 ou negado (RN-50, RN-54). */
+export function patientCancelPath(
+  a: RequestTimeState,
+  now: Date,
+): PatientCancelPath {
+  if (a.status === 'PENDING') {
+    const outcome = pendingOutcome(a, now);
+    if (outcome === 'OPEN') return 'T5';
+    return outcome === 'APPROVAL_TIMEOUT' ? 'T5b' : 'DENIED';
+  }
+  return a.status === 'CONFIRMED' && !hasStarted(a.startAt, now)
+    ? 'T10'
+    : 'DENIED';
+}
+
+// O status gravado ainda é PENDING: o job pode não ter rodado (RN-26).
+function assertWithinDeadline(a: RequestTimeState, now: Date): void {
+  if (pendingOutcome(a, now) !== 'OPEN') {
+    throw new DomainError('APPROVAL_EXPIRED', { currentStatus: a.status });
+  }
+}
+
+function assertOpenRequest(a: RequestTimeState, now: Date): void {
+  if (a.status !== 'PENDING') {
+    throw new DomainError('INVALID_STATE', { currentStatus: a.status });
+  }
+  assertWithinDeadline(a, now);
+}
+
+/** Não PENDING → INVALID_STATE; prazo vencido → APPROVAL_EXPIRED (RN-26). */
+export function assertCanApprove(a: RequestTimeState, now: Date): void {
+  assertOpenRequest(a, now);
+}
+
+/** Mesmas condições de assertCanApprove (RN-26). */
+export function assertCanReject(a: RequestTimeState, now: Date): void {
+  assertOpenRequest(a, now);
 }

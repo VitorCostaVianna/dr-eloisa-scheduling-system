@@ -222,6 +222,7 @@ export class ScheduleConfigService {
         status: c.status,
         start: c.startAt,
         end: c.endAt,
+        createdAt: c.createdAt,
       })),
       now,
     );

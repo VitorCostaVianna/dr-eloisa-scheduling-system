@@ -36,6 +36,9 @@ export function toAppointmentDto(
     cancelledBy: appointment.cancelledBy,
     cancelReason: appointment.cancelReason,
     closedAt: appointment.closedAt?.toISOString() ?? null,
-    allowedActions: allowedDentistActions(appointment, now),
+    // Até a Tarefa 4 o caso de uso de editar contato recusa PENDING: não oferecer o botão.
+    allowedActions: allowedDentistActions(appointment, now).filter(
+      (action) => appointment.status !== 'PENDING' || action !== 'EDIT_CONTACT',
+    ),
   };
 }

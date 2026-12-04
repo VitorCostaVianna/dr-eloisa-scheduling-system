@@ -31,6 +31,7 @@ export interface AppointmentRecord {
   cancelReason: CancelReason | null;
   closedAt: Date | null;
   idempotencyKey: string | null;
+  createdAt: Date;
 }
 
 /** Para o 409 APPOINTMENT_OVERLAP e a prévia de bloqueio. */
@@ -51,6 +52,7 @@ export interface BlockCandidateRecord {
   contactEmail: string | null;
   status: AppointmentStatus;
   service: { name: string } | null;
+  createdAt: Date;
 }
 
 /** Sem nome, telefone, e-mail, observação nem token (spec 6.7). */
@@ -136,6 +138,7 @@ const APPOINTMENT_SELECT = {
   cancelReason: true,
   closedAt: true,
   idempotencyKey: true,
+  createdAt: true,
 } satisfies Prisma.AppointmentSelect;
 
 @Injectable()
@@ -253,6 +256,7 @@ export class AppointmentRepository {
         contactEmail: true,
         status: true,
         service: { select: { name: true } },
+        createdAt: true,
       },
       orderBy: { startAt: 'asc' },
     });

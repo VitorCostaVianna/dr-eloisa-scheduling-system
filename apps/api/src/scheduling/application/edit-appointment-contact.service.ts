@@ -100,6 +100,11 @@ export class EditAppointmentContactService {
     const a = await this.appointments.findById(tx, professionalId, id);
     if (!a) throw new DomainError('NOT_FOUND');
     assertCanEditContact(a, now);
+    // Até a Tarefa 4: a guarda do domínio já aceita PENDING aberto, o caso de uso ainda não
+    // (sem isto, uma edição sem mudança passaria).
+    if (a.status === 'PENDING') {
+      throw new DomainError('INVALID_STATE', { currentStatus: a.status });
+    }
 
     const procedure = a.serviceId
       ? await this.procedures.findOne(professionalId, a.serviceId, tx)

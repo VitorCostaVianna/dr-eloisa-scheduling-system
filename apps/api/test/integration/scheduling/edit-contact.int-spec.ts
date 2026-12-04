@@ -521,6 +521,22 @@ describe('Editar contato e observação (T13) — integração', () => {
   // Nesta fatia só CONFIRMED futuro é editável; PENDING (com a guarda de prazo RN-26 e o
   // 409 APPROVAL_EXPIRED) chega na fatia 3.
   describe('[RN-38] só CONFIRMED futuro (PENDING na fatia 3)', () => {
+    it('PENDING aberto sem mudança nenhuma também é recusado (até a Tarefa 4)', async () => {
+      const a = await makeAppointment(prisma, {
+        professionalId,
+        startAt: clinicInstant('2026-11-11 10:00'),
+        status: 'PENDING',
+        source: 'PUBLIC',
+        createdAt: clinicInstant('2026-11-09 07:00'),
+        contactName: 'Maria',
+      });
+      const err = await failureOf(
+        editing.editContact(professionalId, a.id, { contactName: 'Maria' }),
+      );
+      expect(err).toBeInstanceOf(DomainError);
+      expect((err as DomainError).code).toBe('INVALID_STATE');
+    });
+
     // CA-2.21: Dado um agendamento já iniciado ou encerrado, quando ela tenta editar contato
     // ou observação, então 422 ALREADY_STARTED (já iniciado) ou 409 INVALID_STATE
     // (encerrado) (decisão de design).
