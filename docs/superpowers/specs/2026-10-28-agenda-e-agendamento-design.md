@@ -1427,12 +1427,14 @@ Encerrados perdem a trilha no expurgo (9.8). Bloqueios e desbloqueios guardam
 
 ## 12. Questões em aberto (só o usuário/cliente responde)
 
-1. **Lista de procedimentos e durações** (a cliente vai enviar). Se vier um procedimento de
+1. **Lista de procedimentos e durações** (a cliente vai enviar; até lá, exemplos — usuário,
+   2026-12-04). Se vier um procedimento de
    45 min, cadastrar como 30 ou 60 (RN-05 só aceita 30/60/90)?
 2. **Carnaval e feriados de BH: respondida (cliente, 2026-12-03).** Fecha na segunda e na
    terça de Carnaval, abre na Quarta de Cinzas, e a lista municipal da 9.4 está certa.
 3. **Aviso de privacidade:** quem redige o texto (a cliente/contador/advogado, ou o Vitor
-   a partir de um modelo para ela aprovar)?
+   a partir de um modelo para ela aprovar)? **Usuário, 2026-12-04:** a fatia 3 entrega um
+   rascunho; a cliente (de preferência com contador ou advogado) revisa antes do go-live.
 4. **Retenção de consultas confirmadas, realizadas e faltas** (e dos pacientes delas):
    por quanto tempo guardar?
 5. **E-mail:** endereço de remetente (ex.: `agenda@envio.draeloisapaiva.com.br`, com nome
