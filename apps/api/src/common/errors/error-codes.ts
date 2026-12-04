@@ -17,7 +17,22 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   OUTCOME_TOO_EARLY: 422,
   INVALID_KEEP_IDS: 422,
   BLOCK_TOO_MANY_AFFECTED: 422,
+  SLOT_UNAVAILABLE: 409,
+  BOOKING_NOT_ALLOWED: 422,
+  INVALID_LINK: 404,
+  APPROVAL_EXPIRED: 409,
+  CAPTCHA_FAILED: 422,
 };
+
+/**
+ * Frase da RN-18. A única mensagem que leva um dado de configuração (o telefone da clínica,
+ * `CLINIC_PHONE`); nunca leva nada digitado por quem chamou.
+ */
+export function bookingNotAllowedMessage(clinicPhone?: string): string {
+  const phone = clinicPhone?.trim();
+  const contact = phone ? `pelo telefone ${phone}` : 'por telefone';
+  return `Não foi possível concluir seu pedido pelo site. Entre em contato com a clínica ${contact}.`;
+}
 
 // Mensagens fixas: nunca interpolam dado digitado (nada de dado pessoal em erro).
 export const ERROR_MESSAGE: Record<ErrorCode, string> = {
@@ -38,4 +53,10 @@ export const ERROR_MESSAGE: Record<ErrorCode, string> = {
   INVALID_KEEP_IDS: 'A seleção de agendamentos a manter é inválida.',
   BLOCK_TOO_MANY_AFFECTED:
     'Esse bloqueio afeta agendamentos demais. Divida-o em períodos menores.',
+  SLOT_UNAVAILABLE: 'Esse horário não está disponível.',
+  // Texto sem telefone; `errorBody` troca pelo texto com CLINIC_PHONE.
+  BOOKING_NOT_ALLOWED: bookingNotAllowedMessage(),
+  INVALID_LINK: 'Link inválido.',
+  APPROVAL_EXPIRED: 'O prazo para decidir esse pedido já passou.',
+  CAPTCHA_FAILED: 'Não foi possível validar a verificação anti-robô.',
 };

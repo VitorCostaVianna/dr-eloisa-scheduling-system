@@ -20,6 +20,13 @@ const MESSAGES: Record<ErrorCode, string> = {
   OUTCOME_TOO_EARLY: 'Só dá para marcar concluído ou falta depois do início.',
   INVALID_KEEP_IDS: 'Seleção de agendamentos a manter inválida. Abra a prévia de novo.',
   BLOCK_TOO_MANY_AFFECTED: 'Esse bloqueio afeta agendamentos demais. Divida-o em períodos menores.',
+  SLOT_UNAVAILABLE: 'Esse horário acabou de ser ocupado. Escolha outro.',
+  // Reserva: o texto com o telefone vem da API (ver readApiError).
+  BOOKING_NOT_ALLOWED:
+    'Não foi possível concluir seu pedido pelo site. Entre em contato com a clínica por telefone.',
+  INVALID_LINK: 'Link inválido.',
+  APPROVAL_EXPIRED: 'O prazo para decidir esse pedido já passou. Atualize a lista.',
+  CAPTCHA_FAILED: 'Não conseguimos confirmar que você não é um robô. Tente de novo.',
 };
 
 /** Mensagem pt-BR para cada ErrorCode; desconhecido/ausente -> DEFAULT_ERROR_MESSAGE. */
@@ -49,5 +56,11 @@ export async function readApiError(
     return { message: DEFAULT_ERROR_MESSAGE };
   }
   const code = parseErrorCode(body);
-  return code ? { code, message: messageFor(code) } : { message: DEFAULT_ERROR_MESSAGE };
+  if (!code) return { message: DEFAULT_ERROR_MESSAGE };
+  // Exceção da arquitetura 2.5: a frase da RN-18 traz o telefone da clínica, que só a API sabe.
+  if (code === 'BOOKING_NOT_ALLOWED') {
+    const { message } = body as Partial<ApiErrorBody>;
+    if (typeof message === 'string' && message.trim() !== '') return { code, message };
+  }
+  return { code, message: messageFor(code) };
 }

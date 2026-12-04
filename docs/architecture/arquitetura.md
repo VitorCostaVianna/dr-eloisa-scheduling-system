@@ -362,7 +362,8 @@ Corpo único para todo erro, inclusive o 400 do `ValidationPipe` (via `exception
 
 O front decide por `code` (`apps/web/src/lib/api-errors.ts` → texto pt-BR). A exceção é
 `BOOKING_NOT_ALLOWED`, cuja `message` é a frase da RN-18 com o telefone da clínica
-(`CLINIC_PHONE`) e é exibida como veio.
+(`CLINIC_PHONE`) e é exibida como veio. A API monta essa frase em `errorBody`, lendo a variável
+a cada resposta; sem ela, a frase termina em "por telefone.".
 
 | HTTP | `code` | Quando | `details` | Ref. |
 |---|---|---|---|---|
@@ -414,7 +415,8 @@ tabela e loga só 5xx, com `err.name` e sem a `message` do Prisma, que pode cont
   - `CLINIC_TIME_ZONE`.
 
   Uma tabela de exemplos válidos/inválidos roda contra os DTOs (teste da API) e contra os
-  schemas Zod (teste do web).
+  schemas Zod (teste do web). No pedido público a tabela é
+  `packages/shared-types/fixtures/public-booking-examples.ts`.
 - **Token** no DTO de cancelamento: só `@IsString() @MaxLength(256)` (CA-3.20).
 - **Formato no fio:** instantes em ISO UTC; dias de calendário em `YYYY-MM-DD` no fuso da
   clínica (`from`/`to`, bloqueio de dia inteiro, data de desbloqueio) **(ADR-C 2)**.
@@ -1093,7 +1095,7 @@ Token inexistente, malformado ou expurgado: 404 `INVALID_LINK` (CA-3.20).
 | Infra/Jobs | `CaptchaVerifier`, throttler `hourly`, `ScheduleModule`, `approval-deadline.job`, `purge.job` |
 | HTTP | `/public/appointments`, `/public/cancellation/*`, `/appointments/pending*`, `approve`, `reject`, `reject-batch`, `PATCH /patients/:id` |
 | Web | `(public)/agendar`, `(public)/cancelar`, `(public)/privacidade`, `dashboard/pedidos` (+ `[id]`), contador, divergência, `headers()` |
-| Critérios | CA-3.1..3.33 |
+| Critérios | CA-3.1..3.34 |
 
 ### 7.4 Fatia 4 — E-mails e lembrete
 

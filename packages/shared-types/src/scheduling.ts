@@ -108,4 +108,6 @@ export type DentistAction =
   | 'CANCEL'
   | 'EDIT_CONTACT'
   | 'COMPLETE'
-  | 'NO_SHOW';
+  | 'NO_SHOW'
+  | 'APPROVE'
+  | 'REJECT';

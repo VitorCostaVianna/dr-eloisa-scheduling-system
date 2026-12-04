@@ -720,6 +720,10 @@ pin (um update re-resolve para a 12.x, como alertado na ADR 017).
 2026-04-27, `main` CJS (sem `type: module`), peers `@nestjs/common`/`core` `^10 || ^11`; import
 descartável OK. `@nestjs/schedule` não foi instalado (jobs são da fatia 3).
 
+**Versão conferida (2026-12-04, Tarefa 1 da fatia 3):** `@nestjs/schedule@6.1.3` instalada exata,
+publicada em 2026-04-15, `main` CJS (sem `type: module`), peers `@nestjs/common`/`core`
+`^10 || ^11`; traz `cron@4.4.0` (CJS, publicada em 2025-12-09); import descartável OK.
+
 **Consequências:** um update sem pin quebra o boot. Revisitar quando o `apps/api` migrar para
 ESM ou para o Nest 12.
 

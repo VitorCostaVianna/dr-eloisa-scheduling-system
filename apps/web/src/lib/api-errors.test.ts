@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ApiErrorBody, ErrorCode } from '@sistema-agendamento/shared-types';
 import { DEFAULT_ERROR_MESSAGE, messageFor, readApiError } from './api-errors';
 
-// Camada W. Lista explícita dos códigos das fatias 1 e 2 (packages/shared-types/src/error-codes.ts).
+// Camada W. Lista explícita dos códigos das fatias 1 a 3 (packages/shared-types/src/error-codes.ts).
 // O Record garante em compilação que nenhum código novo fique sem linha aqui.
 const SLICE_1_CODES: Record<ErrorCode, true> = {
   VALIDATION_FAILED: true,
@@ -22,6 +22,11 @@ const SLICE_1_CODES: Record<ErrorCode, true> = {
   ALREADY_STARTED: true,
   OUTCOME_TOO_EARLY: true,
   INVALID_KEEP_IDS: true,
+  SLOT_UNAVAILABLE: true,
+  BOOKING_NOT_ALLOWED: true,
+  INVALID_LINK: true,
+  APPROVAL_EXPIRED: true,
+  CAPTCHA_FAILED: true,
 };
 
 describe('[W] messageFor', () => {
@@ -66,6 +71,25 @@ describe('[W] readApiError', () => {
       message: messageFor('PROCEDURE_NAME_TAKEN'),
     });
   });
+
+  it('[W] BOOKING_NOT_ALLOWED exibe a message da API como veio (frase da RN-18 com o telefone)', async () => {
+    const message =
+      'Não foi possível concluir seu pedido pelo site. Entre em contato com a clínica pelo telefone (31) 3333-4444.';
+    const res = new Response(JSON.stringify({ statusCode: 422, code: 'BOOKING_NOT_ALLOWED', message }), {
+      status: 422,
+    });
+    expect(await readApiError(res)).toEqual({ code: 'BOOKING_NOT_ALLOWED', message });
+  });
+
+  it.each([undefined, '', 42])(
+    '[W] BOOKING_NOT_ALLOWED sem message utilizável (%s) cai no texto do código',
+    async (message) => {
+      const res = new Response(JSON.stringify({ code: 'BOOKING_NOT_ALLOWED', message }), {
+        status: 422,
+      });
+      expect((await readApiError(res)).message).toBe(messageFor('BOOKING_NOT_ALLOWED'));
+    },
+  );
 
   it('[W] corpo com details também devolve o code', async () => {
     const body: ApiErrorBody = {

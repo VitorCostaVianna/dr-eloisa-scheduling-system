@@ -9,6 +9,12 @@ export type AppointmentStatusName =
   | 'REJECTED'
   | 'EXPIRED';
 
+export type CancelReasonName =
+  | 'PATIENT'
+  | 'DENTIST'
+  | 'BLOCK'
+  | 'APPROVAL_TIMEOUT';
+
 export interface CreateAppointmentRequest {
   idempotencyKey: string; // UUID, obrigatória (400 sem ela)
   startAt: string; // ISO com Z/offset

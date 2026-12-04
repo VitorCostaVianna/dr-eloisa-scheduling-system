@@ -9,6 +9,19 @@ export const NAME_MAX = 100;
 export const NOTES_MAX = 500;
 export const REJECTION_MESSAGE_MAX = 500;
 export const EMAIL_MAX = 254;
+// Pedido público e link de cancelamento (fatia 3).
+export const MAX_FUTURE_PENDING_PER_PHONE = 2; // RN-18
+export const CANCELLATION_TOKEN_MAX = 256; // CA-3.20: o DTO não valida formato
+export const CAPTCHA_TOKEN_MAX = 2048; // máximo documentado do token do Turnstile
+// Formatos conferidos na borda da API e nos schemas Zod (arquitetura 2.6).
+/** ISO 8601 com fuso explícito ('Z' ou ±HH:mm): sem fuso o instante seria ambíguo. */
+export const ISO_INSTANT_RE =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
+/** Caracteres de controle (inclui quebra de linha e NUL): campos de linha única. */
+export const CONTROL_CHARS_RE = /[\u0000-\u001F\u007F-\u009F]/;
+/** Texto livre: \n e \r (CRLF) passam; os demais controles não. */
+export const CONTROL_CHARS_EXCEPT_LINE_BREAKS_RE =
+  /[\u0000-\u0009\u000B\u000C\u000E-\u001F\u007F-\u009F]/;
 export const PROCEDURE_NAME_MAX = 100;
 export const BLOCK_REASON_MAX = 200;
 export const AVAILABILITY_MAX_DAYS = 31;

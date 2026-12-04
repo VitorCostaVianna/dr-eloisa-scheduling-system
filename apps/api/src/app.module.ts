@@ -5,6 +5,7 @@ import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { schedulerImports } from './common/scheduler/scheduler-imports';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
 import { TimeModule } from './common/time/time.module';
@@ -34,6 +35,8 @@ import { SchedulingModule } from './scheduling/scheduling.module';
     ThrottlerModule.forRoot([{ ttl: 60000, limit: 100 }]),
     // wildcard desligado (padrão): nomes de evento são literais (arquitetura §2.4).
     EventEmitterModule.forRoot(),
+    // Lido ao carregar o módulo: o `dotenv/config` do main.ts já rodou.
+    ...schedulerImports(process.env.SCHEDULER_ENABLED),
     TimeModule,
     PrismaModule,
     AuthModule,
