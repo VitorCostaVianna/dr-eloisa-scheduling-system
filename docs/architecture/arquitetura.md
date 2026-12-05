@@ -198,6 +198,7 @@ apps/api/src/
       dto/                        # class-validator (ADR 013)
       presenters/                 # nunca devolver linha do Prisma
     jobs/
+      job-runner.ts               # flag running + log do desfecho (2.9)
       approval-deadline.job.ts    # a cada 5 min
       purge.job.ts                # diário 03:00 local
   notifications/
@@ -229,7 +230,7 @@ apps/api/src/
 | `application/` | `domain/`, `infra/`, `common/`, `EventEmitter2`, `CLOCK`, `contracts/` | **integração** (Postgres real) | Dona da transação; `const now = this.clock.now()` uma vez por caso de uso; emite eventos **depois** do commit |
 | `infra/` | `@prisma/client`, `common/prisma` | integração | Recebe `tx`; converte erro do Prisma em `DomainError`; sem regra |
 | `http/` | `application/`, `dto/`, `presenters/`, `common/` | **e2e** (supertest) | Valida, tira `professionalId` da sessão, chama um caso de uso, apresenta |
-| `jobs/` | `application/`, `CLOCK` | integração (chama o caso de uso direto) | `@Cron` → `service.run(clock.now())` e nada mais |
+| `jobs/` | `application/`, `CLOCK` | integração (chama o caso de uso direto) | `@Cron` → `service.run(clock.now())`, envolto só pela flag e pelo log (`job-runner.ts`) |
 
 Prisma não é mockado nos testes de `application/`: a correção depende de constraint, lock
 e `UPDATE` condicional, que só existem no Postgres.
@@ -510,9 +511,17 @@ Detalhes:
   3. os `AppointmentEvent` e `Notification` somem por `ON DELETE CASCADE`;
   4. `DELETE FROM "Patient" WHERE id = ANY($ids) AND NOT EXISTS (SELECT 1 FROM "Appointment" WHERE "patientId" = "Patient".id)`.
 
+  O `DELETE` filtra também por `professionalId`; os dois são SQL com template tag, e o
+  corte vai como texto ISO convertido por `::timestamptz` (não depende do fuso da sessão).
+  `timeout` de 30 s: um acumulado (primeira rodada, dias parados) que estourasse desfaria
+  tudo e se repetiria todo dia.
+
   Como T1 e T2 pegam o mesmo lock, um pedido novo do mesmo telefone nunca reaproveita um
   paciente que está sendo apagado (CA-3.30). O `RESTRICT` de `Appointment.patientId` é a
   rede de segurança.
+- **Job de prazo (T6, T8)** não pega o `lockSchedule` nem `FOR UPDATE`: encerrar não aumenta a
+  ocupação e cada transação trava uma linha só, então não fecha ciclo com pedido, aprovação,
+  link, remarcação ou bloqueio. O `UPDATE` condicional decide; quem perde não conta nem emite.
 - A troca de dois horários continua fora da v1 (spec 9.2).
 
 <a id="2-9-jobs"></a>
@@ -539,7 +548,10 @@ um teste descartável de import antes de instalar.
 - Mais de uma instância: correto por construção, só repete trabalho (spec 9.3).
 - Todo job loga `job.finished` com `job`, `durationMs` e contagens (`cancelled`,
   `expired`, `purgedAppointments`, `purgedPatients`, `planned`, `sent`, `failed`), sem PII.
-  O último run fica em memória para o `/ops/status`.
+  O último run fica em memória para o `/ops/status` (fatia 4, junto com a rota).
+- Execução que falha loga `job.failed` (`job`, `durationMs`, `error` = só o nome do erro), sem
+  `job.finished`, e não propaga: a próxima rodada tenta de novo. No job de prazo, a falha de
+  uma linha loga `job.row_failed` (`appointmentId`, nome do erro) e conta em `failed`.
 
 <a id="2-10-email"></a>
 ### 2.10 E-mail: porta, outbox, retentativa, templates **(ADR-C 7)**

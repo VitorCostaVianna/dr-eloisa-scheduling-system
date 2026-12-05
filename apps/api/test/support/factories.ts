@@ -1,4 +1,5 @@
 import type {
+  AppointmentEventType,
   AppointmentSource,
   AppointmentStatus,
   PrismaClient,
@@ -131,6 +132,43 @@ export async function makeHolidayOverride(
     data: {
       professionalId: p.professionalId,
       date: localDateToDbDate(p.date),
+    },
+    select: { id: true },
+  });
+}
+
+export async function makeAppointmentEvent(
+  prisma: PrismaClient,
+  p: {
+    appointmentId: string;
+    type?: AppointmentEventType;
+    toStatus?: AppointmentStatus;
+  },
+): Promise<{ id: string }> {
+  return prisma.appointmentEvent.create({
+    data: {
+      appointmentId: p.appointmentId,
+      type: p.type ?? 'REQUESTED',
+      actor: 'PATIENT',
+      toStatus: p.toStatus ?? 'PENDING',
+    },
+    select: { id: true },
+  });
+}
+
+export async function makeNotification(
+  prisma: PrismaClient,
+  p: { appointmentId: string; nextAttemptAt: Date; kind?: string },
+): Promise<{ id: string }> {
+  const kind = p.kind ?? 'request_received';
+  return prisma.notification.create({
+    data: {
+      appointmentId: p.appointmentId,
+      kind,
+      dedupeKey: `${kind}:${p.appointmentId}`,
+      status: 'PENDING',
+      nextAttemptAt: p.nextAttemptAt,
+      createdAt: p.nextAttemptAt,
     },
     select: { id: true },
   });

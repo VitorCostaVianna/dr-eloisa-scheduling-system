@@ -37,6 +37,14 @@ export class PatientRepository {
     return count === 0 ? null : this.findById(db, id);
   }
 
+  /** T14: apaga, entre estes ids, quem ficou sem nenhum agendamento. Devolve quantos. */
+  deleteOrphans(tx: Prisma.TransactionClient, ids: string[]): Promise<number> {
+    return tx.$executeRaw`
+      DELETE FROM "Patient" p
+      WHERE p."id" = ANY(${ids}::text[])
+        AND NOT EXISTS (SELECT 1 FROM "Appointment" a WHERE a."patientId" = p."id")`;
+  }
+
   create(
     tx: Prisma.TransactionClient,
     p: { name: string; phone: string; email: string | null },

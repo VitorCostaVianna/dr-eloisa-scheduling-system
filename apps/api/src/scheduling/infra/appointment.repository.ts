@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import type {
-  AppointmentEventType,
-  AppointmentSource,
-  AppointmentStatus,
-  CancelReason,
-  CancelledBy,
+import {
   Prisma,
+  type AppointmentEventType,
+  type AppointmentSource,
+  type AppointmentStatus,
+  type CancelReason,
+  type CancelledBy,
 } from '@prisma/client';
 import { isStorableText } from '../../common/validation/storable-text';
 import type { PrismaService } from '../../prisma/prisma.service';
@@ -13,6 +13,7 @@ import {
   pendingOutcome,
   timedOutStartBound,
 } from '../domain/appointment-rules';
+import { PURGEABLE_STATUSES } from '../domain/purge-policy';
 import { NON_OCCUPYING_STATUSES } from '../domain/statuses';
 
 /** Leitura fora ou dentro da transação. */
@@ -44,6 +45,13 @@ export type PendingRecord = AppointmentRecord & {
   procedureName: string | null;
   patient: { name: string; email: string | null };
 };
+
+/** O que o job de prazo precisa para decidir o desfecho (pendingOutcome). */
+export interface PendingDeadlineRecord {
+  id: string;
+  createdAt: Date;
+  startAt: Date;
+}
 
 /** Para o 409 APPOINTMENT_OVERLAP e a prévia de bloqueio. */
 export interface ConflictRecord {
@@ -336,15 +344,7 @@ export class AppointmentRepository {
   ): Promise<{ auditEventId: string } | null> {
     // Sem lock: createdAt e startAt de um PENDING não mudam (RN-22) e o status é
     // reconferido pelo UPDATE condicional.
-    const a = await tx.appointment.findUnique({
-      where: { id },
-      select: {
-        professionalId: true,
-        status: true,
-        createdAt: true,
-        startAt: true,
-      },
-    });
+    const a = await this.findDeadlineState(tx, id);
     if (a?.status !== 'PENDING') return null;
     if (pendingOutcome(a, now) !== 'APPROVAL_TIMEOUT') return null;
     const result = await this.transition(tx, {
@@ -362,6 +362,80 @@ export class AppointmentRepository {
       event: { type: 'CANCELLED', actor: 'SYSTEM', toStatus: 'CANCELLED' },
     });
     return result.ok ? { auditEventId: result.auditEventId } : null;
+  }
+
+  /** O que decide o desfecho de um pedido por prazo (T5b, T6, T8). */
+  private findDeadlineState(tx: Prisma.TransactionClient, id: string) {
+    return tx.appointment.findUnique({
+      where: { id },
+      select: {
+        professionalId: true,
+        status: true,
+        createdAt: true,
+        startAt: true,
+      },
+    });
+  }
+
+  /** Candidatos do job de prazo: PENDING com startAt <= now + 24h (timedOutStartBound). */
+  findDueForApprovalDeadline(
+    db: Db,
+    professionalId: string,
+    now: Date,
+  ): Promise<PendingDeadlineRecord[]> {
+    return db.appointment.findMany({
+      where: {
+        professionalId,
+        status: 'PENDING',
+        startAt: timedOutStartBound(now),
+      },
+      select: { id: true, createdAt: true, startAt: true },
+      orderBy: { startAt: 'asc' },
+    });
+  }
+
+  /**
+   * T8 (RN-25): EXPIRED por SYSTEM e AppointmentEvent na mesma tx. Mesmo contrato de
+   * cancelForApprovalTimeout: null se não é (mais) um PENDING em cima da hora já iniciado;
+   * não emite evento.
+   */
+  async expireLastMinuteRequest(
+    tx: Prisma.TransactionClient,
+    id: string,
+    now: Date,
+  ): Promise<{ auditEventId: string } | null> {
+    // Sem lock, como em cancelForApprovalTimeout.
+    const a = await this.findDeadlineState(tx, id);
+    if (a?.status !== 'PENDING') return null;
+    if (pendingOutcome(a, now) !== 'EXPIRED') return null;
+    const result = await this.transition(tx, {
+      professionalId: a.professionalId,
+      id,
+      from: ['PENDING'],
+      startAt: { lte: now },
+      data: { status: 'EXPIRED', closedAt: now },
+      event: { type: 'EXPIRED', actor: 'SYSTEM', toStatus: 'EXPIRED' },
+    });
+    return result.ok ? { auditEventId: result.auditEventId } : null;
+  }
+
+  /**
+   * T14: apaga os PURGEABLE_STATUSES com closedAt <= cutoff (eventos e notificações caem
+   * por cascade). Uma entrada por agendamento apagado.
+   */
+  deleteClosedUpTo(
+    tx: Prisma.TransactionClient,
+    professionalId: string,
+    cutoff: Date,
+  ): Promise<{ patientId: string }[]> {
+    // SQL porque o deleteMany do Prisma não devolve as linhas. A data vai como texto ISO
+    // convertido no banco: sem depender do fuso da sessão.
+    return tx.$queryRaw<{ patientId: string }[]>`
+      DELETE FROM "Appointment"
+      WHERE "professionalId" = ${professionalId}
+        AND "status" = ANY(${[...PURGEABLE_STATUSES]}::text[]::"AppointmentStatus"[])
+        AND "closedAt" <= ${cutoff.toISOString()}::text::timestamptz
+      RETURNING "patientId"`;
   }
 
   findById(

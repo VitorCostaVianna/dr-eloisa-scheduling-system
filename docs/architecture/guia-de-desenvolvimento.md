@@ -44,6 +44,10 @@ pnpm dev                                          # api :3001, web :3000
 Banco de teste: aplicado automaticamente pelo `globalSetup`; à mão só se precisar
 ([1.5](#1-5-banco)).
 
+> **Jobs no `pnpm dev`:** ficam ligados, salvo `SCHEDULER_ENABLED=false` no `apps/api/.env`.
+> Rodam contra o `agendamento_dev`: a cada 5 min cancelam/expiram pendentes vencidos e às
+> 03:00 **apagam de vez** os encerrados há mais de 7 dias e os pacientes órfãos.
+
 <a id="1-3-comandos"></a>
 ### 1.3 Comandos do dia a dia
 
@@ -242,10 +246,10 @@ com a forma **real** do erro (ADR 007).
 3. Classe fina em `<modulo>/jobs/<nome>.job.ts`:
    - `@Cron(expr, { name })` (o horário local só via `timeZone: CLINIC_TIME_ZONE`, como no
      expurgo);
-   - flag `running`;
-   - `run(this.clock.now())`;
-   - log `job.finished` com contagens sem PII;
-   - atualiza o último run.
+   - `handle()` = `new JobRunner(<nome>).run(() => service.run(this.clock.now()))`
+     (`job-runner.ts`: flag `running`, `job.finished` com contagens, `job.failed` só com o
+     nome do erro);
+   - atualiza o último run (a partir da fatia 4, no `JobRunner`).
 4. `ScheduleModule.forRoot()` só se `SCHEDULER_ENABLED !== 'false'`.
 5. Testes `int-spec` chamando `run(now)`:
    - antes do limite, nada muda;

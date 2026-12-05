@@ -38,6 +38,10 @@ import { RejectAppointmentService } from './application/reject-appointment.servi
 import { UpdatePatientService } from './application/update-patient.service';
 import { PatientCancellationService } from './application/patient-cancellation.service';
 import { PublicCancellationController } from './http/public/public-cancellation.controller';
+import { ApprovalDeadlineSweeper } from './application/approval-deadline.sweeper';
+import { AppointmentPurgeService } from './application/appointment-purge.service';
+import { ApprovalDeadlineJob } from './jobs/approval-deadline.job';
+import { PurgeJob } from './jobs/purge.job';
 
 @Module({
   controllers: [
@@ -80,6 +84,10 @@ import { PublicCancellationController } from './http/public/public-cancellation.
     RejectAppointmentService,
     UpdatePatientService,
     PatientCancellationService,
+    ApprovalDeadlineSweeper,
+    AppointmentPurgeService,
+    ApprovalDeadlineJob,
+    PurgeJob,
     {
       provide: CAPTCHA_VERIFIER,
       useFactory: () =>
