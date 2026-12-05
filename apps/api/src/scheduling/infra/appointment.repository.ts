@@ -175,6 +175,47 @@ export class AppointmentRepository {
     });
   }
 
+  /** T1: PENDING, source PUBLIC. Como insertConfirmedDirect, não captura erro. */
+  insertPendingPublic(
+    tx: Prisma.TransactionClient,
+    a: {
+      professionalId: string;
+      patientId: string;
+      serviceId: string | null;
+      startAt: Date;
+      endAt: Date;
+      contactName: string;
+      contactEmail: string;
+      notes: string | null;
+      cancellationToken: string;
+      idempotencyKey: string;
+      now: Date;
+    },
+  ): Promise<AppointmentRecord> {
+    const { now, ...fields } = a;
+    return tx.appointment.create({
+      data: { ...fields, status: 'PENDING', source: 'PUBLIC', createdAt: now },
+      select: APPOINTMENT_SELECT,
+    });
+  }
+
+  /** RN-18: pedidos PENDING do telefone que ainda não começaram. */
+  countFuturePending(
+    tx: Prisma.TransactionClient,
+    professionalId: string,
+    patientPhone: string,
+    now: Date,
+  ): Promise<number> {
+    return tx.appointment.count({
+      where: {
+        professionalId,
+        status: 'PENDING',
+        startAt: { gt: now },
+        patient: { phone: patientPhone },
+      },
+    });
+  }
+
   findById(
     db: Db,
     professionalId: string,

@@ -430,7 +430,9 @@ Vale para `POST /public/appointments` e `POST /appointments` (marcação direta)
    (já existe).
 2. "Mesmo conteúdo" = pedido **normalizado** igual aos campos gravados: `startAt`,
    duração, `serviceId`, telefone E.164, `contactName`, `contactEmail`, `notes`. Não
-   precisa de coluna nova.
+   precisa de coluna nova. No pedido **público** a duração não entra (o cliente não a
+   envia, e a repetição devolve o original mesmo que o procedimento tenha mudado, CA-3.6), e
+   só um agendamento `source = PUBLIC` é devolvido: chave de marcação direta → 422.
    - Igual → mesma resposta (mesmo `id` e token), sem evento, sem e-mail.
    - Diferente → 422 `IDEMPOTENCY_KEY_REUSED`.
 3. A ordem no fluxo público é a da RN-17: honeypot → chave → captcha → transação.
@@ -1158,7 +1160,7 @@ flowchart LR
 | `COOKIE_DOMAIN` | api | (ausente → host-only) | `agenda.draeloisapaiva.com.br` | spec 9.9; set **e** clear |
 | `WEB_BASE_URL` | api | `http://localhost:3000` | `https://agenda.draeloisapaiva.com.br` | links nos e-mails |
 | `SCHEDULER_ENABLED` | api | `true` (`false` no `.env.test`) | `true` | 2.9 |
-| `TURNSTILE_SECRET_KEY` | api | chave de teste da Cloudflare | segredo real | fail-closed em produção |
+| `TURNSTILE_SECRET_KEY` | api | chave de teste da Cloudflare | segredo real | fail-closed em produção; o boot recusa ausência e as chaves de teste |
 | `EMAIL_SENDER` | api | `mailpit` (`fake` no `.env.test`) | `provider` | 2.10 |
 | `MAILPIT_URL` | api | `http://localhost:8025` | — | |
 | `EMAIL_PROVIDER_API_KEY` | api | — | segredo | provedor (spec 9.6) |

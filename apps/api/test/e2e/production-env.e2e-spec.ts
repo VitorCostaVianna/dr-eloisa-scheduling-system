@@ -1,0 +1,103 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+
+const KEYS = ['NODE_ENV', 'TURNSTILE_SECRET_KEY', 'CLINIC_PHONE'] as const;
+
+/**
+ * Sobe a app como em produção, sem trocar provider nenhum. Módulos recarregados porque a
+ * checagem pode ler o ambiente na carga.
+ */
+async function boot(env: Record<string, string | undefined>): Promise<void> {
+  for (const [key, value] of Object.entries(env)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  await jest.isolateModulesAsync(async () => {
+    const { Test } =
+      jest.requireActual<typeof import('@nestjs/testing')>('@nestjs/testing');
+    const { AppModule } = jest.requireActual<
+      typeof import('../../src/app.module')
+    >('../../src/app.module');
+    const { configureApp } = jest.requireActual<
+      typeof import('../../src/common/configure-app')
+    >('../../src/common/configure-app');
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    const app = moduleRef.createNestApplication<NestExpressApplication>();
+    configureApp(app);
+    await app.init();
+    await app.close();
+  });
+}
+
+// Ruling do orquestrador (briefing da tarefa 3): em produção, sem TURNSTILE_SECRET_KEY ou
+// CLINIC_PHONE o boot cai (fail-closed; a frase da RN-18 ficaria sem telefone).
+describe('Boot em produção (e2e)', () => {
+  const original = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
+  const production = {
+    NODE_ENV: 'production',
+    TURNSTILE_SECRET_KEY: 'fake-production-turnstile-secret',
+    CLINIC_PHONE: '(31) 3000-0000',
+  };
+
+  // Chaves secretas de teste documentadas pela Cloudflare: passa sempre, falha sempre e
+  // "token já gasto". Com a primeira em produção o captcha deixa de existir em silêncio.
+  const CLOUDFLARE_TEST_SECRETS = [
+    ['passa sempre', '1x0000000000000000000000000000000AA'],
+    ['falha sempre', '2x0000000000000000000000000000000AA'],
+    ['token já gasto', '3x0000000000000000000000000000000AA'],
+  ];
+
+  afterEach(() => {
+    for (const key of KEYS) {
+      const value = original[key];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  describe('[RN-18] configuração obrigatória em produção', () => {
+    it('com as duas variáveis a app sobe', async () => {
+      await expect(boot(production)).resolves.toBeUndefined();
+    });
+
+    it.each([
+      ['TURNSTILE_SECRET_KEY', 'ausente', undefined],
+      ['TURNSTILE_SECRET_KEY', 'vazia', ''],
+      ['CLINIC_PHONE', 'ausente', undefined],
+      ['CLINIC_PHONE', 'vazia', ''],
+      ['CLINIC_PHONE', 'só com espaços', '   '],
+    ])(
+      '%s %s → o boot falha citando a variável',
+      async (key, _label, value) => {
+        await expect(boot({ ...production, [key]: value })).rejects.toThrow(
+          key,
+        );
+      },
+    );
+
+    it.each(CLOUDFLARE_TEST_SECRETS)(
+      'chave de teste da Cloudflare (%s) → o boot falha citando a variável, sem o valor',
+      async (_label, secret) => {
+        expect(secret).toHaveLength(35);
+        const failure: unknown = await boot({
+          ...production,
+          TURNSTILE_SECRET_KEY: secret,
+        }).then(
+          () => null,
+          (error: unknown) => error,
+        );
+        expect(failure).not.toBeNull();
+        const { message } = failure as Error;
+        expect(message).toContain('TURNSTILE_SECRET_KEY');
+        expect(message).not.toContain(secret);
+      },
+    );
+
+    it('fora de produção a falta de CLINIC_PHONE não derruba o boot', async () => {
+      await expect(
+        boot({ NODE_ENV: 'test', CLINIC_PHONE: undefined }),
+      ).resolves.toBeUndefined();
+    });
+  });
+});

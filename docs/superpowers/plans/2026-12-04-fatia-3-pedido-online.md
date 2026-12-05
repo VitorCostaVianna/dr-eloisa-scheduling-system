@@ -149,7 +149,7 @@ A guarda e o `WHERE` do repositório usam `approvalDeadline`.
      constraint → `SLOT_UNAVAILABLE`; `P2002` na chave → reler fora da tx;
   5. depois do commit, `appointment.requested`.
 - Controller `@Public()`, `@Throttle({ default: { limit: 2, ttl: 60_000 }, hourly: { limit: 5, ttl: 3_600_000 } })`;
-  `ThrottlerModule` com `default` (100/min) e `hourly` (1000/h) nomeados (ADR 034).
+  `ThrottlerModule` com `default` (100/min) e `hourly` (10 000/h, arquitetura §5) nomeados (ADR 034).
 - `test/support`: storage de throttler que lê o `FixedClock` (guia §4.3, CA-3.24); `X-Forwarded-For` próprio por teste.
 
 - [ ] Testes: um `it` por CA acima; CA-3.5 com `Promise.allSettled` (um 201, um 409, uma linha);
@@ -265,6 +265,8 @@ divergência de cadastro com "atualizar cadastro"; no detalhe da agenda, as aç�
 - [ ] Revisão final (Opus) com os 5 itens do Foco.
 - [ ] Docs: arquitetura §5, §7.3 (CA-3.1..3.34), §2.5; guia §4.3 e §7; versão do `@nestjs/schedule` na ADR 023.
 - [ ] Passeio manual com seed limpo (reset do banco de dev exige o OK do usuário) e aprovação do usuário.
+- [ ] Para o portão de go-live, registrar: conferir `trust proxy` na hospedagem real (sem proxy, um
+  `X-Forwarded-For` forjado burla os limites; com dois saltos, 5/h vira limite do site inteiro).
 - [ ] Portão de go-live continua **fechado**.
 
 ## Cobertura CA → tarefa

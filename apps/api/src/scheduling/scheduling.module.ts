@@ -28,6 +28,10 @@ import { MarkAppointmentOutcomeService } from './application/mark-appointment-ou
 import { AppointmentDetailService } from './application/appointment-detail.service';
 import { AppointmentsController } from './http/dentist/appointments.controller';
 import { PatientsController } from './http/dentist/patients.controller';
+import { PublicBookingService } from './application/public-booking.service';
+import { PublicAppointmentsController } from './http/public/public-appointments.controller';
+import { CAPTCHA_VERIFIER } from './infra/captcha/captcha-verifier';
+import { TurnstileVerifier } from './infra/captcha/turnstile-verifier';
 
 @Module({
   controllers: [
@@ -40,6 +44,7 @@ import { PatientsController } from './http/dentist/patients.controller';
     CalendarController,
     AppointmentsController,
     PatientsController,
+    PublicAppointmentsController,
   ],
   providers: [
     ProfessionalContextService,
@@ -62,6 +67,12 @@ import { PatientsController } from './http/dentist/patients.controller';
     CancelAppointmentService,
     MarkAppointmentOutcomeService,
     AppointmentDetailService,
+    PublicBookingService,
+    {
+      provide: CAPTCHA_VERIFIER,
+      useFactory: () =>
+        new TurnstileVerifier(process.env.TURNSTILE_SECRET_KEY ?? ''),
+    },
   ],
   exports: [ProfessionalContextService],
 })

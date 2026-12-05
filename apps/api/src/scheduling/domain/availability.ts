@@ -3,6 +3,8 @@ import {
   dayOfWeekOf,
   eachLocalDate,
   instantAt,
+  isValidLocalDate,
+  localDateOf,
   type LocalDate,
 } from '../../common/time/clinic-time';
 import type { WeeklyHoursRow } from './default-working-hours';
@@ -53,4 +55,13 @@ export function computeAvailableStarts(
     starts.sort((a, b) => a.getTime() - b.getTime());
   }
   return result;
+}
+
+/** RN-14: `start` é um dos inícios do dia dele? Ignora `fromDate`/`toDate` da entrada. */
+export function isOfferableStart(i: AvailabilityInput, start: Date): boolean {
+  if (start <= i.now) return false;
+  const date = localDateOf(start, i.timeZone);
+  if (!isValidLocalDate(date)) return false;
+  const starts = computeAvailableStarts({ ...i, fromDate: date, toDate: date });
+  return (starts.get(date) ?? []).some((s) => s.getTime() === start.getTime());
 }

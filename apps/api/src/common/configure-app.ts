@@ -21,6 +21,32 @@ function validationExceptionFactory(errors: ValidationError[]): DomainError {
   });
 }
 
+// Fail-closed: sem a chave todo pedido do site seria recusado, e sem o telefone a recusa
+// da RN-18 não diria como falar com a clínica.
+const REQUIRED_IN_PRODUCTION = ['TURNSTILE_SECRET_KEY', 'CLINIC_PHONE'];
+
+// Chaves secretas de teste documentadas pela Cloudflare (passa sempre, falha sempre,
+// token já gasto). Com a primeira em produção o captcha some sem nenhum aviso.
+const TURNSTILE_TEST_SECRETS = [
+  '1x0000000000000000000000000000000AA',
+  '2x0000000000000000000000000000000AA',
+  '3x0000000000000000000000000000000AA',
+];
+
+function assertProductionEnv(env: NodeJS.ProcessEnv): void {
+  if (env.NODE_ENV !== 'production') return;
+  const missing = REQUIRED_IN_PRODUCTION.filter((name) => !env[name]?.trim());
+  if (missing.length > 0) {
+    throw new Error(`Defina em produção: ${missing.join(', ')}`);
+  }
+  // A mensagem cita a variável, nunca o valor.
+  if (TURNSTILE_TEST_SECRETS.includes(env.TURNSTILE_SECRET_KEY!.trim())) {
+    throw new Error(
+      'TURNSTILE_SECRET_KEY é uma chave de teste da Cloudflare: use a chave real em produção',
+    );
+  }
+}
+
 // Setup HTTP compartilhado entre o main.ts e os testes (createTestApp): garante que
 // e2e exercita exatamente o mesmo pipeline de produção (helmet, CORS, validação).
 export function configureApp(app: NestExpressApplication): void {
@@ -31,6 +57,8 @@ export function configureApp(app: NestExpressApplication): void {
       'CORS_ORIGIN precisa estar definida (nunca usar "*" em produção)',
     );
   }
+
+  assertProductionEnv(process.env);
 
   // `@nestjs/throttler` identifica o cliente por `req.ips[0] ?? req.ip`, que só reflete
   // o IP real por trás de um reverse proxy/load balancer se o Express souber confiar no

@@ -41,6 +41,7 @@ describe('[Segurança] nega por padrão (spec 10.1)', () => {
     'POST /auth/refresh',
     'GET /public/procedures',
     'GET /public/availability',
+    'POST /public/appointments',
   ];
 
   // Rotas autenticadas que existem hoje; garante que a varredura não passa vazia.

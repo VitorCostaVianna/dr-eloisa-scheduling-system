@@ -2,8 +2,9 @@ import {
   IsEmail,
   IsString,
   IsUUID,
-  Length,
+  length,
   MaxLength,
+  ValidateBy,
   ValidateIf,
 } from 'class-validator';
 import {
@@ -19,6 +20,7 @@ import {
   NoControlChars,
   NoControlCharsExceptLineBreaks,
 } from '../../../common/validation/no-control-chars';
+import { normalizeName } from '../../domain/contact-edit';
 import { IsBrPhone } from './is-br-phone.validator';
 
 // Sem professionalId/status/source/durationMinutes: forbidNonWhitelisted devolve 400 (a
@@ -34,9 +36,16 @@ export class PublicBookingDto implements PublicBookingRequest {
   @IsUUID()
   serviceId?: string;
 
-  // Após trim o caso de uso revalida.
+  // RN-11: o limite vale após o trim. Só mede; quem normaliza é o caso de uso (ADR 030).
   @IsString()
-  @Length(NAME_MIN, NAME_MAX)
+  @ValidateBy({
+    name: 'trimmedLength',
+    validator: {
+      validate: (value: unknown) =>
+        typeof value === 'string' &&
+        length(normalizeName(value), NAME_MIN, NAME_MAX),
+    },
+  })
   @NoControlChars()
   name: string;
 
@@ -61,5 +70,6 @@ export class PublicBookingDto implements PublicBookingRequest {
 
   // Honeypot: preenchido precisa passar da borda para receber o sucesso falso (CA-3.23).
   @IsString()
+  @MaxLength(256)
   website: string;
 }

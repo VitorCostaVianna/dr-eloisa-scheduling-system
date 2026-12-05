@@ -32,7 +32,12 @@ import { SchedulingModule } from './scheduling/scheduling.module';
         ],
       },
     }),
-    ThrottlerModule.forRoot([{ ttl: 60000, limit: 100 }]),
+    // Dois throttlers para a rota que limita por minuto e por hora (ADR 034); o `hourly`
+    // global é folgado para não afetar as demais (arquitetura §5).
+    ThrottlerModule.forRoot([
+      { name: 'default', ttl: 60_000, limit: 100 },
+      { name: 'hourly', ttl: 3_600_000, limit: 10_000 },
+    ]),
     // wildcard desligado (padrão): nomes de evento são literais (arquitetura §2.4).
     EventEmitterModule.forRoot(),
     // Lido ao carregar o módulo: o `dotenv/config` do main.ts já rodou.
