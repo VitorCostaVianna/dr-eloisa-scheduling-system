@@ -705,7 +705,7 @@ apps/web/src/app/
   layout.tsx                      # lang="pt-BR", metadata da clínica (dívida da fatia 1)
   (public)/
     layout.tsx                    # cabeçalho/rodapé da clínica
-    page.tsx                      # "/" (página de entrada do agendamento)
+    page.tsx                      # "/" redireciona para /agendar
     agendar/page.tsx              # Server: procedimentos + <BookingWidget/> (client)
     cancelar/page.tsx             # estático; <CancelByLink/> lê o token de location.hash
     privacidade/page.tsx          # aviso de privacidade (portão de go-live)

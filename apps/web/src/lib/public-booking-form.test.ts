@@ -18,3 +18,13 @@ describe('[RN-11] publicBookingFormSchema contra a tabela de exemplos', () => {
     }
   });
 });
+
+describe('[RN-11] o form envia nome e e-mail aparados', () => {
+  it('[W] "  Maria Silva  " e "  maria@example.com  " saem sem os espaços das bordas', () => {
+    const parsed = publicBookingFormSchema.parse(
+      publicBookingPayload({ name: '  Maria Silva  ', email: '  maria@example.com  ' }),
+    );
+    expect(parsed.name).toBe('Maria Silva');
+    expect(parsed.email).toBe('maria@example.com');
+  });
+});

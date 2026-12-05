@@ -19,11 +19,14 @@ async function invalidFields(
 }
 
 describe('[RN-11] PublicBookingDto contra a tabela de exemplos', () => {
-  it.each(PUBLIC_BOOKING_EXAMPLES)('$title', async ({ patch, valid }) => {
-    const fields = await invalidFields(publicBookingPayload(patch));
-    // Inválido: só o campo mexido é recusado.
-    expect(fields).toEqual(valid ? [] : Object.keys(patch));
-  });
+  it.each(PUBLIC_BOOKING_EXAMPLES)(
+    '$title',
+    async ({ patch, valid, formTrims }) => {
+      const fields = await invalidFields(publicBookingPayload(patch));
+      // Inválido: só o campo mexido é recusado.
+      expect(fields).toEqual(valid && !formTrims ? [] : Object.keys(patch));
+    },
+  );
 
   it.each(['professionalId', 'status', 'source', 'durationMinutes'])(
     'recusa o campo extra %s',

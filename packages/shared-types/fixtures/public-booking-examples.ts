@@ -21,6 +21,11 @@ export interface PublicBookingExample {
   valid: boolean;
   /** Regra que só a API confere (o Zod do form não importa libphonenumber, ADR 035). */
   apiOnly?: boolean;
+  /**
+   * Válido no form porque o Zod apara antes de enviar; o DTO recusa o texto cru (o web nunca
+   * o manda assim).
+   */
+  formTrims?: boolean;
 }
 
 // 254 caracteres: parte local de 64 e rótulos de até 63.
@@ -57,6 +62,19 @@ export const PUBLIC_BOOKING_EXAMPLES: PublicBookingExample[] = [
     website: 'http://spam.example',
   }),
 
+  ok('nome com espaços nas bordas', { name: '  Maria Silva  ' }),
+  ok('nome com 100 caracteres entre espaços', { name: ` ${'a'.repeat(100)} ` }),
+  ok('telefone com espaços nas bordas', { phone: '  (31) 98888-7777  ' }),
+  {
+    title: 'e-mail com espaços nas bordas',
+    patch: { email: '  maria@example.com  ' },
+    valid: true,
+    formTrims: true,
+  },
+
+  bad('nome com 1 caractere entre espaços', { name: '  J  ' }),
+  bad('nome só com espaços', { name: '     ' }),
+  bad('e-mail só com espaços', { email: '   ' }),
   bad('sem chave de idempotência', { idempotencyKey: undefined }),
   bad('chave que não é UUID', { idempotencyKey: 'abc' }),
   bad('sem início', { startAt: undefined }),
