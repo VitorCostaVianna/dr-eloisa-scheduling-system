@@ -804,6 +804,15 @@ concluído/falta seguem sem o lock; um `40P01` envolvendo contato ou concluído/
 (não reproduzido) e será reavaliado antes do go-live. Alternativa rejeitada: converter o
 `40P01` num aviso de "tente novamente".
 
+**Emenda (2026-12-05, revisão da Tarefa 4 da fatia 3):** a aprovação (T3) também pega o lock
+da agenda, como primeira instrução, antes do `FOR UPDATE` da linha, porque o `40P01` foi
+reproduzido: aprovar com duração maior em corrida com uma marcação no trecho estendido, com um
+terceiro escritor ainda sem commit no mesmo trecho, terminava em 500. A decisão segue a escolha
+do usuário de 2026-12-03 para a remarcação. Isso substitui, para a aprovação, a alternativa
+rejeitada "lock em toda transição" e o trecho da emenda anterior que a deixava sem o lock.
+Recusar, cancelar, editar contato e concluído/falta continuam sem o lock; o `40P01` com contato
+ou concluído/falta segue teórico (não reproduzido), a reavaliar antes do go-live.
+
 ---
 
 ## 026 — Idempotência por comparação com os campos gravados (refina 011)

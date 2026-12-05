@@ -267,6 +267,7 @@ export function pendingOutcome(a: { createdAt; startAt }, now: Date)
   : 'OPEN' | 'APPROVAL_TIMEOUT' | 'EXPIRED';                        // RN-23, RN-25, RN-54 (ver 2.11)
 export function effectiveStatus(a, now): { status; cancelReason? };  // lookup sem efeito colateral
 export function assertCanApprove(a, now): void;                      // RN-26
+export function openRequestStartBound(a, now): { gt: Date };         // o mesmo prazo como limite no WHERE (2.8)
 export function assertCanReschedule(a, newStart, now): void;         // RN-31, RN-35
 export function assertCanEditContact(a, now): void;                  // RN-38
 export function patientCancelPath(a, now): 'T5' | 'T5b' | 'T10' | 'DENIED';  // RN-50, RN-54
@@ -326,7 +327,7 @@ interface Base {
 // Eventos sem campo próprio são `type X = Base` (e não `interface X extends Base {}`): a regra
 // @typescript-eslint/no-empty-object-type do lint recusa interface vazia.
 export type AppointmentRequested = Base;
-export interface AppointmentConfirmed extends Base { via: 'DIRECT' | 'APPROVAL'; notifyPatient: boolean }
+export interface AppointmentConfirmed extends Base { via: 'DIRECT' | 'APPROVAL'; notifyPatient: boolean } // APPROVAL: false só se o pedido ficou sem e-mail
 export type AppointmentRejected  = Base;            // texto/sugestão lidos no envio
 export interface AppointmentCancelled extends Base {
   reason: 'PATIENT' | 'DENTIST' | 'BLOCK' | 'APPROVAL_TIMEOUT';  // T5b chega como SYSTEM + APPROVAL_TIMEOUT
@@ -452,11 +453,11 @@ Vale para `POST /public/appointments` e `POST /appointments` (marcação direta)
 | Garantia | Mecanismo | Onde |
 |---|---|---|
 | Nunca sobrepor ocupantes (RN-33) | Exclusion constraint com o predicado da spec 6.3 | Banco; mapeada em `infra/` por `isOverlapViolation(err)`: `constructor.name === 'PrismaClientUnknownRequestError'` e `message` com `no_overlapping_appointments` (ADR 007) |
-| Regras que a constraint não vê: bloqueio, desbloqueio, horário semanal, paciente apagado pelo expurgo (spec 9.2) | `SELECT pg_advisory_xact_lock(hashtextextended('schedule:' \|\| $1, 0))` como **primeira** instrução da transação | `lockSchedule(tx, professionalId)` em: T1, marcação direta (T2), remarcação (T9, ADR 025 emenda), criar bloqueio (com RN-43), **desfazer** desbloqueio, editar horário semanal, expurgo (T14) |
+| Regras que a constraint não vê: bloqueio, desbloqueio, horário semanal, paciente apagado pelo expurgo (spec 9.2) | `SELECT pg_advisory_xact_lock(hashtextextended('schedule:' \|\| $1, 0))` como **primeira** instrução da transação | `lockSchedule(tx, professionalId)` em: T1, marcação direta (T2), aprovação (T3, ADR 025 emenda), remarcação (T9, ADR 025 emenda), criar bloqueio (com RN-43), **desfazer** desbloqueio, editar horário semanal, expurgo (T14) |
 | Limite por telefone (RN-18) | Contagem dentro da transação de T1, depois do lock | `public-booking.service` |
 | Transições job × dentista × paciente | `updateMany({ where: { id, status, <guarda de tempo> } })` + `count === 1`; 0 → relê e lança `INVALID_STATE`/`APPROVAL_EXPIRED` | `appointment.repository`. Com mais de um status em `from`, o `updateMany` roda **um status por vez, na ordem de `from`**, e o `fromStatus` do evento é o que casou; `from` deve vir na ordem do ciclo de vida (ex.: `[PENDING, CONFIRMED]`), senão uma transição concorrente pode devolver `ok: false` com `current.status` dentro de `from` |
-| Remarcação (T9) × remarcação, marcação e bloqueio | `lockSchedule` como primeira instrução, depois lock de linha `SELECT … FOR UPDATE` (`tx.$queryRaw` tagged); o "antes" do evento vem da leitura feita depois dos locks. Evita o deadlock `40P01` entre escritores que mexem em mais de um intervalo | `reschedule-appointment.service`, `appointment.repository.lockById` |
-| Limitação teórica (não reproduzida) | Editar contato e concluído/falta não pegam o `lockSchedule`; se o `UPDATE` deles fizer o Postgres reconferir a constraint de sobreposição, ainda pode haver `40P01` (500, nada gravado) contra uma remarcação para o mesmo intervalo | reavaliar antes do go-live público |
+| Remarcação (T9) e aprovação (T3) × remarcação, aprovação, marcação e bloqueio | `lockSchedule` como primeira instrução, depois lock de linha `SELECT … FOR UPDATE` (`tx.$queryRaw` tagged); o "antes" do evento vem da leitura feita depois dos locks. Evita o deadlock `40P01` entre escritores que mexem em mais de um intervalo | `reschedule-appointment.service`, `approve-appointment.service`, `appointment.repository.lockById` |
+| Limitação teórica (não reproduzida) | Editar contato e concluído/falta não pegam o `lockSchedule`; se o `UPDATE` deles fizer o Postgres reconferir a constraint de sobreposição (o intervalo não muda), ainda pode haver `40P01` (500, nada gravado) contra uma marcação ou remarcação simultânea no mesmo intervalo | reavaliar antes do go-live público |
 | Ordem da trilha de auditoria | `AppointmentEvent.seq` (sequência do banco, ADR 038) ordena a trilha; `createdAt` é a hora de início da transação e não serve para ordenar | schema |
 | T5b × T6 com o mesmo resultado (RN-54) | As duas chamam a mesma função de repositório `cancelForApprovalTimeout(tx, id, now)` | `patient-cancellation.service`, `approval-deadline.sweeper` |
 | Um `AppointmentEvent` por transição (CA-3.17) | `INSERT` só com `count === 1`, na mesma transação | repositório |
@@ -464,13 +465,18 @@ Vale para `POST /public/appointments` e `POST /appointments` (marcação direta)
 
 Detalhes:
 
-- Aprovar, recusar, cancelar, concluído/falta e editar contato **não** pegam o `lockSchedule`
-  (editar contato usa lock de linha `FOR UPDATE`, `lockById`): não leem
+- Recusar, cancelar, concluído/falta e editar contato **não** pegam o `lockSchedule`
+  (recusar e editar contato usam lock de linha `FOR UPDATE`, `lockById`): não leem
   bloqueio/feriado (encaixe, RN-34) e não apagam nem criam `Patient`. Criar desbloqueio
   também não pega, porque só abre horário.
 - Nenhum I/O externo dentro da transação: o captcha é verificado antes.
 - `$transaction` interativa com `timeout`/`maxWait` explícitos (o padrão é 5 s/2 s) e
   `READ COMMITTED`.
+- Aprovar, recusar e editar contato de `PENDING` fazem `lockById` antes da leitura que
+  alimenta a guarda; o limite do `WHERE` sai de `openRequestStartBound`.
+- **Lista e contador de pedidos:** o prazo compara `createdAt` com `startAt`, o que o `WHERE`
+  do Prisma não expressa. O repositório pré-filtra `PENDING` com `startAt > now` e aplica
+  `pendingOutcome` em memória.
 - **Guarda de tempo no `WHERE`, com `now` da aplicação; nunca o `now()` do Postgres.**
   - Aprovar pedido normal: `status: 'PENDING', startAt: { gt: now + 24h }`.
   - Aprovar pedido em cima da hora: `status: 'PENDING', startAt: { gt: now }`.
@@ -491,10 +497,11 @@ Detalhes:
   5. cancela os não mantidos com `updateMany` condicional (T7) e grava os
      `AppointmentEvent`;
   6. commit, depois emite os `appointment.cancelled`.
-- **Edição de contato (T13):** `updateMany({ where: { id, status: 'CONFIRMED', startAt: { gt: now } }, data: { contactName, contactEmail, notes, cancellationToken } })`
-  depois de `lockById` (lock de linha `FOR UPDATE`, RN-52). Nesta fatia `status` é só
-  `CONFIRMED`; `PENDING`/`APPROVAL_EXPIRED` chegam na fatia 3 (guarda de prazo RN-26). Token calculado por `tokenEffect`: `GENERATE`/`ROTATE` geram um novo, `CLEAR` grava
-  `null`.
+- **Edição de contato (T13):** `updateMany({ where: { id, status, <guarda de tempo> }, data: { contactName, contactEmail, notes, cancellationToken } })`
+  depois de `lockById` (lock de linha `FOR UPDATE`, RN-52). `status` é o lido sob o lock e não
+  muda: `CONFIRMED` com `startAt > now`, ou `PENDING` dentro do prazo
+  (`openRequestStartBound`; vencido → 409 `APPROVAL_EXPIRED`, RN-26). Token calculado por
+  `tokenEffect`: `GENERATE`/`ROTATE` geram um novo, `CLEAR` grava `null`.
 - **Expurgo (T14)** em uma transação:
   1. `lockSchedule`;
   2. `DELETE` dos `Appointment` com status em `PURGEABLE_STATUSES` e `closedAt ≤ now − 7d`,
@@ -987,19 +994,24 @@ A spec (7) fixa só **quais** rotas são públicas. Mutações exigem JSON (spec
 | 2 | `POST /appointments/preview` | `{ startAt, durationMinutes, excludeAppointmentId? }` → `{ warnings[], conflicts[] }` | RN-33, RN-34 |
 | 2 | `POST /appointments` | T2 com `idempotencyKey` | RN-17, RN-30, RN-37 |
 | 2 | `PATCH /appointments/:id/schedule` | T9 `{ startAt, durationMinutes, serviceId?, notifyPatient }` | RN-31, RN-35 |
-| 2 | `PATCH /appointments/:id/contact` | T13 `{ contactName?, contactEmail? \| null, notes? }` (sem `phone`) | RN-38 |
+| 2 | `PATCH /appointments/:id/contact` | T13 `{ contactName?, contactEmail? \| null, notes? }` (sem `phone`); desde a fatia 3 também em `PENDING` dentro do prazo | RN-38, RN-26 |
 | 2 | `POST /appointments/:id/cancel` | T11 `{ notifyPatient }` | RN-32 |
 | 2 | `POST /appointments/:id/complete` · `/no-show` | T12 | RN-36 |
 | 2 | `GET /appointments/:id` | Detalhe com divergência de cadastro | RN-15 |
-| 3 | `GET /appointments/pending` · `/pending/count` | Lista com prazo; contador | CA-3.22 |
+| 3 | `GET /appointments/pending` · `/pending/count` | `PendingAppointmentDto[]` por `startAt`, com prazo e divergência, sem vencidos; `{ count }` com o mesmo critério | CA-3.22, RN-26 |
 | 3 | `POST /appointments/:id/approve` | T3 `{ serviceId?, durationMinutes? }` | RN-20, RN-26 |
-| 3 | `POST /appointments/:id/reject` · `POST /appointments/reject-batch` | T4 `{ rejectionMessage?, suggestedStartAt? }`; lote `{ ids[] }` | RN-21, CA-3.27 |
-| 3 | `PATCH /patients/:id` | Atualizar cadastro a partir da divergência | RN-15, CA-3.7 |
+| 3 | `POST /appointments/:id/reject` · `POST /appointments/reject-batch` | T4 `{ rejectionMessage?, suggestedStartAt? }`; lote `{ ids[] }` (1–100, sem justificativa nem sugestão), uma transação por id (repetido conta uma vez) → 200 `{ rejected: string[], skipped: { id, code }[] }`; falha que não é de regra → 500, e reenviar é seguro | RN-21, CA-3.27 |
+| 3 | `PATCH /patients/:id` `{ name?, email? \| null }` | Atualizar cadastro a partir da divergência; sem `phone`, não altera agendamentos; corpo vazio → 400 | RN-15, CA-3.7 |
 | 4 | `GET /ops/status` | Último run dos jobs, `Notification` `FAILED`, `PENDING` mais antiga | seção 11 |
 
 Throttle duplo: `ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 100 },
 { name: 'hourly', ttl: 3_600_000, limit: 10_000 }])` e
 `@Throttle({ default: {…}, hourly: {…} })` na rota (spec 10.2). Armazenamento em memória.
+
+Recusa em lote com erro de infraestrutura no meio (banco fora, timeout): a resposta é 500 e a
+lista parcial se perde, mas as recusas anteriores já foram commitadas (uma transação por id).
+Reenviar o mesmo lote é seguro: os já recusados voltam em `skipped` com `INVALID_STATE`, sem
+novo `AppointmentEvent` nem novo evento de domínio.
 
 ---
 

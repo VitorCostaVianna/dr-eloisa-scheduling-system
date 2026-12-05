@@ -12,6 +12,7 @@ import {
   effectiveStatus,
   hasStarted,
   isLastMinuteRequest,
+  openRequestStartBound,
   patientCancelPath,
   pendingOutcome,
   validateManualDuration,
@@ -630,5 +631,25 @@ describe('[RN-50] caminho do cancelamento pelo paciente', () => {
         clinicInstant('2026-11-08 07:00'),
       ),
     ).toBe('DENIED');
+  });
+});
+
+describe('[RN-26] limite de início no WHERE de um pedido aberto', () => {
+  const startAt = clinicInstant('2026-11-09 08:00');
+  const now = clinicInstant('2026-11-08 07:00');
+  const dayAfterNow = clinicInstant('2026-11-09 07:00');
+
+  it('pedido normal: só casa início depois de agora + 24h', () => {
+    const createdAt = clinicInstant('2026-11-07 10:00');
+    expect(openRequestStartBound({ createdAt, startAt }, now)).toEqual({
+      gt: dayAfterNow,
+    });
+  });
+
+  it('pedido em cima da hora: só casa início depois de agora', () => {
+    const createdAt = clinicInstant('2026-11-08 09:00');
+    expect(openRequestStartBound({ createdAt, startAt }, now)).toEqual({
+      gt: now,
+    });
   });
 });

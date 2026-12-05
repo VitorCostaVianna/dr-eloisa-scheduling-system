@@ -101,7 +101,8 @@ describe('[RN-36] ações do painel sobre um agendamento (apoio)', () => {
     expect(await fetchAppointmentDetail(ID)).toBeNull();
   });
 
-  it('[W] estado desatualizado: INVALID_STATE, ALREADY_STARTED e OUTCOME_TOO_EARLY recarregam', () => {
+  it('[W] estado desatualizado: INVALID_STATE, ALREADY_STARTED, OUTCOME_TOO_EARLY e APPROVAL_EXPIRED recarregam', () => {
+    expect(isStaleStateError('APPROVAL_EXPIRED')).toBe(true);
     expect(isStaleStateError('INVALID_STATE')).toBe(true);
     expect(isStaleStateError('ALREADY_STARTED')).toBe(true);
     expect(isStaleStateError('OUTCOME_TOO_EARLY')).toBe(true);

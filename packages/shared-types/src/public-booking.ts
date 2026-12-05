@@ -1,6 +1,7 @@
 // Contratos da fatia 3: pedido online, cancelamento pelo link e decisão da dentista sobre
 // pedidos (arquitetura §5).
 import type { AppointmentStatusName, CancelReasonName } from './appointments';
+import type { ErrorCode } from './error-codes';
 
 /** POST /public/appointments (T1). */
 export interface PublicBookingRequest {
@@ -49,8 +50,20 @@ export interface RejectRequest {
   suggestedStartAt?: string; // ISO com Z/offset; só informativa
 }
 
+/** POST /appointments/reject-batch: 1 a REJECT_BATCH_MAX ids, sem justificativa nem sugestão. */
 export interface RejectBatchRequest {
   ids: string[];
+}
+
+/** Cada id é decidido sozinho: os recusados e os pulados, com o motivo. */
+export interface RejectBatchResponse {
+  rejected: string[];
+  skipped: { id: string; code: ErrorCode }[];
+}
+
+/** GET /appointments/pending/count (CA-3.22). */
+export interface PendingCountResponse {
+  count: number;
 }
 
 export interface PendingAppointmentDto {

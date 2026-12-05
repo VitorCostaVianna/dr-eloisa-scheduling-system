@@ -41,8 +41,7 @@ describe('toAppointmentDto', () => {
     expect(dto).not.toHaveProperty('idempotencyKey');
   });
 
-  // Temporário até a Tarefa 4: o caso de uso de editar contato ainda recusa PENDING.
-  it('PENDING aberto não oferece EDIT_CONTACT enquanto o caso de uso o recusa', () => {
+  it('PENDING aberto oferece APPROVE, REJECT e EDIT_CONTACT', () => {
     const dto = toAppointmentDto(
       {
         ...appointment,
@@ -53,7 +52,7 @@ describe('toAppointmentDto', () => {
       null,
       new Date(appointment.startAt.getTime() - 30 * 3_600_000),
     );
-    expect(dto.allowedActions).toEqual(['APPROVE', 'REJECT']);
+    expect(dto.allowedActions).toEqual(['APPROVE', 'REJECT', 'EDIT_CONTACT']);
   });
 
   it('allowedActions depende de "agora" e patientDiffers sinaliza o nome', () => {

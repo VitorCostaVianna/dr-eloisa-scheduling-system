@@ -51,10 +51,16 @@ const ROUTES: Record<AppointmentActionRequest['kind'], { method: string; suffix:
 };
 
 /**
- * Códigos que dizem "o agendamento não está mais como a tela mostra" (outra aba agiu, ou o
- * horário de início passou): a tela relê o detalhe em vez de calcular o novo estado.
+ * Códigos que dizem "o agendamento não está mais como a tela mostra" (outra aba agiu, o
+ * horário de início passou ou o prazo do pedido venceu): a tela relê o detalhe em vez de
+ * calcular o novo estado.
  */
-const STALE_STATE_CODES: readonly ErrorCode[] = ['INVALID_STATE', 'ALREADY_STARTED', 'OUTCOME_TOO_EARLY'];
+const STALE_STATE_CODES: readonly ErrorCode[] = [
+  'INVALID_STATE',
+  'ALREADY_STARTED',
+  'OUTCOME_TOO_EARLY',
+  'APPROVAL_EXPIRED',
+];
 
 export function isStaleStateError(code: ErrorCode | undefined): boolean {
   return code !== undefined && STALE_STATE_CODES.includes(code);

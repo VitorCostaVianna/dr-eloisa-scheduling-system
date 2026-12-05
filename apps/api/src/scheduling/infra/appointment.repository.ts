@@ -8,6 +8,7 @@ import type {
   Prisma,
 } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
+import { pendingOutcome } from '../domain/appointment-rules';
 import { NON_OCCUPYING_STATUSES } from '../domain/statuses';
 
 /** Leitura fora ou dentro da transação. */
@@ -33,6 +34,12 @@ export interface AppointmentRecord {
   idempotencyKey: string | null;
   createdAt: Date;
 }
+
+/** Item da lista de pedidos (CA-3.22), com o cadastro para o sinal de divergência (RN-15). */
+export type PendingRecord = AppointmentRecord & {
+  procedureName: string | null;
+  patient: { name: string; email: string | null };
+};
 
 /** Para o 409 APPOINTMENT_OVERLAP e a prévia de bloqueio. */
 export interface ConflictRecord {
@@ -118,6 +125,17 @@ function occupyingIn(
     startAt: { lt: to },
     endAt: { gt: from },
   };
+}
+
+/**
+ * Pré-filtro dos pedidos abertos. O prazo compara createdAt com startAt, o que o WHERE do
+ * Prisma não expressa: o resto fica com pendingOutcome, a regra única.
+ */
+function pendingNotStarted(
+  professionalId: string,
+  now: Date,
+): Prisma.AppointmentWhereInput {
+  return { professionalId, status: 'PENDING', startAt: { gt: now } };
 }
 
 const APPOINTMENT_SELECT = {
@@ -214,6 +232,42 @@ export class AppointmentRepository {
         patient: { phone: patientPhone },
       },
     });
+  }
+
+  /** PENDING com prazo aberto em `now` (RN-23 a RN-26), ordenados por startAt. */
+  async findOpenPending(
+    db: Db,
+    professionalId: string,
+    now: Date,
+  ): Promise<PendingRecord[]> {
+    const rows = await db.appointment.findMany({
+      where: pendingNotStarted(professionalId, now),
+      select: {
+        ...APPOINTMENT_SELECT,
+        service: { select: { name: true } },
+        patient: { select: { name: true, email: true } },
+      },
+      orderBy: { startAt: 'asc' },
+    });
+    return rows
+      .filter((r) => pendingOutcome(r, now) === 'OPEN')
+      .map(({ service, ...r }) => ({
+        ...r,
+        procedureName: service?.name ?? null,
+      }));
+  }
+
+  /** Mesmo critério de findOpenPending. */
+  async countOpenPending(
+    db: Db,
+    professionalId: string,
+    now: Date,
+  ): Promise<number> {
+    const rows = await db.appointment.findMany({
+      where: pendingNotStarted(professionalId, now),
+      select: { createdAt: true, startAt: true },
+    });
+    return rows.filter((r) => pendingOutcome(r, now) === 'OPEN').length;
   }
 
   findById(

@@ -21,10 +21,8 @@ export interface PendingTimes {
   startAt: Date;
 }
 
-export type RequestTimeState = AppointmentTimeState & PendingTimes;
-
 // createdAt só importa para PENDING (RN-23 a RN-26).
-export type DentistTimeState = RequestTimeState;
+export type RequestTimeState = AppointmentTimeState & PendingTimes;
 
 export type PendingOutcome = 'OPEN' | 'APPROVAL_TIMEOUT' | 'EXPIRED';
 
@@ -88,13 +86,13 @@ export function assertCanMarkOutcome(a: AppointmentTimeState, now: Date): void {
   if (!hasStarted(a.startAt, now)) throw new DomainError('OUTCOME_TOO_EARLY');
 }
 
-export function assertCanEditContact(a: DentistTimeState, now: Date): void {
+export function assertCanEditContact(a: RequestTimeState, now: Date): void {
   if (a.status === 'PENDING') return assertWithinDeadline(a, now);
   assertConfirmedNotStarted(a, now);
 }
 
 export function allowedDentistActions(
-  a: DentistTimeState,
+  a: RequestTimeState,
   now: Date,
 ): DentistAction[] {
   if (a.status === 'PENDING') {
@@ -116,6 +114,22 @@ export function approvalDeadline(startAt: Date): Date {
 /** createdAt >= approvalDeadline(startAt) (RN-24). */
 export function isLastMinuteRequest(createdAt: Date, startAt: Date): boolean {
   return createdAt >= approvalDeadline(startAt);
+}
+
+/**
+ * O mesmo prazo de pendingOutcome como limite de `startAt` no WHERE do UPDATE (arquitetura
+ * 2.8): `startAt > limite` equivale a "pedido ainda aberto em `now`". createdAt e startAt de
+ * um PENDING não mudam (RN-22), então ler a linha para escolher o limite é seguro.
+ */
+export function openRequestStartBound(
+  a: PendingTimes,
+  now: Date,
+): { gt: Date } {
+  return {
+    gt: isLastMinuteRequest(a.createdAt, a.startAt)
+      ? now
+      : new Date(now.getTime() + APPROVAL_LEAD_MS),
+  };
 }
 
 /** Desfecho de um PENDING em `now`; vale a regra que venceu primeiro (RN-23 a RN-25). */

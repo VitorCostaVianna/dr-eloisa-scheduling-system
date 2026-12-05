@@ -194,7 +194,8 @@ A lista pública é **fechada** (spec 7). Só siga esta receita com spec/ADR aut
    ela cobre.
 2. Repositório:
    `updateMany({ where: { id, status: <de>, <guarda de tempo com now> }, data: { status: <para>, <tempo>: now, closedAt: now se encerra } })`
-   e checar `count`.
+   e checar `count`. Em pedido `PENDING`, a guarda de tempo é
+   `openRequestStartBound(a, now)`, lida depois de `lockById`.
 3. `count === 1` → `INSERT` de `AppointmentEvent` na mesma transação. `count === 0` →
    reler e lançar `INVALID_STATE`/`APPROVAL_EXPIRED` com `currentStatus`.
 4. Depois do commit: `await this.events.emitAsync(AppointmentEvents.X, payload)` com

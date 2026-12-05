@@ -32,6 +32,10 @@ import { PublicBookingService } from './application/public-booking.service';
 import { PublicAppointmentsController } from './http/public/public-appointments.controller';
 import { CAPTCHA_VERIFIER } from './infra/captcha/captcha-verifier';
 import { TurnstileVerifier } from './infra/captcha/turnstile-verifier';
+import { PendingAppointmentsService } from './application/pending-appointments.service';
+import { ApproveAppointmentService } from './application/approve-appointment.service';
+import { RejectAppointmentService } from './application/reject-appointment.service';
+import { UpdatePatientService } from './application/update-patient.service';
 
 @Module({
   controllers: [
@@ -68,6 +72,10 @@ import { TurnstileVerifier } from './infra/captcha/turnstile-verifier';
     MarkAppointmentOutcomeService,
     AppointmentDetailService,
     PublicBookingService,
+    PendingAppointmentsService,
+    ApproveAppointmentService,
+    RejectAppointmentService,
+    UpdatePatientService,
     {
       provide: CAPTCHA_VERIFIER,
       useFactory: () =>

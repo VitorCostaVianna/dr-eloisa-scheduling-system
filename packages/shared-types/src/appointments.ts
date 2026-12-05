@@ -108,6 +108,12 @@ export interface PatientLookupRequest {
   phone: string;
 }
 
+/** PATCH /patients/:id (RN-15). Sem phone; não altera agendamentos. Resposta: PatientSummaryDto. */
+export interface UpdatePatientRequest {
+  name?: string; // NAME_MIN..NAME_MAX, sem controle
+  email?: string | null; // null ou '' = remover
+}
+
 export interface PatientLookupResponse {
   patient: PatientSummaryDto | null;
 }

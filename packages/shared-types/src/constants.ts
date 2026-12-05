@@ -8,6 +8,7 @@ export const NAME_MIN = 2;
 export const NAME_MAX = 100;
 export const NOTES_MAX = 500;
 export const REJECTION_MESSAGE_MAX = 500;
+export const REJECT_BATCH_MAX = 100; // ids por recusa em lote
 export const EMAIL_MAX = 254;
 // Pedido público e link de cancelamento (fatia 3).
 export const MAX_FUTURE_PENDING_PER_PHONE = 2; // RN-18
