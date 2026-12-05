@@ -15,6 +15,7 @@ import {
   openRequestStartBound,
   patientCancelPath,
   pendingOutcome,
+  timedOutStartBound,
   validateManualDuration,
 } from './appointment-rules';
 import { DomainError } from '../../common/errors/domain-error';
@@ -651,5 +652,16 @@ describe('[RN-26] limite de início no WHERE de um pedido aberto', () => {
     expect(openRequestStartBound({ createdAt, startAt }, now)).toEqual({
       gt: now,
     });
+  });
+});
+
+describe('[RN-23] timedOutStartBound', () => {
+  it('é o complemento do limite de openRequestStartBound para o pedido normal', () => {
+    const now = clinicInstant('2026-11-08 08:00');
+    const startAt = clinicInstant('2026-11-09 08:00');
+    expect(timedOutStartBound(now)).toEqual({ lte: startAt });
+    expect(
+      openRequestStartBound({ startAt, createdAt: CREATED_AT }, now),
+    ).toEqual({ gt: startAt });
   });
 });

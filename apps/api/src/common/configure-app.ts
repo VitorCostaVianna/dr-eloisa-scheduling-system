@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import { DomainError } from './errors/domain-error';
 import { AllExceptionsFilter } from './errors/http-exception.filter';
 import { jsonOnly } from './http/json-only.middleware';
+import { StorableBodyPipe } from './validation/storable-body.pipe';
 
 // Só caminhos de campo (inclusive aninhados), nunca os valores digitados.
 function collectFields(errors: ValidationError[], prefix = ''): string[] {
@@ -83,6 +84,7 @@ export function configureApp(app: NestExpressApplication): void {
     credentials: true,
   });
   app.useGlobalPipes(
+    new StorableBodyPipe(),
     new ValidationPipe({
       whitelist: true,
       forbidNonWhitelisted: true,

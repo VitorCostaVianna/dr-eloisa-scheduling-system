@@ -140,7 +140,7 @@ apps/api/src/
   main.ts                         # configureApp(app) + listen
   app.module.ts                   # + EventEmitterModule, ScheduleModule (condicional), módulos novos
   common/
-    configure-app.ts              # helmet, cookie-parser, CORS, ValidationPipe, trust proxy,
+    configure-app.ts              # helmet, cookie-parser, CORS, StorableBodyPipe + ValidationPipe, trust proxy,
                                   #   filtro de erro, middleware JSON-only — main.ts E testes
     time/
       clinic-time.ts              # ÚNICO lugar que conhece fuso/Luxon (2.12)
@@ -368,7 +368,7 @@ a cada resposta; sem ela, a frase termina em "por telefone.".
 
 | HTTP | `code` | Quando | `details` | Ref. |
 |---|---|---|---|---|
-| 400 | `VALIDATION_FAILED` | DTO inválido (inclui campo extra como `phone` na edição de contato), intervalo > 31 dias, data inválida, justificativa > 500 | `{ fields: string[] }` (nomes, nunca valores) | RN-11, CA-1.21, CA-2.21, CA-3.3, CA-3.27 |
+| 400 | `VALIDATION_FAILED` | DTO inválido, texto que o banco não grava (ADR 039; inclui campo extra como `phone` na edição de contato), intervalo > 31 dias, data inválida, justificativa > 500 | `{ fields: string[] }` (nomes, nunca valores) | RN-11, CA-1.21, CA-2.21, CA-3.3, CA-3.27 |
 | 401 | (guard) | Sem sessão | — | CA-1.22 |
 | 404 | `NOT_FOUND` | Id inexistente (painel) | — | — |
 | 404 | `INVALID_LINK` | Token inexistente, malformado ou expurgado; mesmo corpo e caminho de código | — | CA-3.20 |
@@ -459,7 +459,8 @@ Vale para `POST /public/appointments` e `POST /appointments` (marcação direta)
 | Remarcação (T9) e aprovação (T3) × remarcação, aprovação, marcação e bloqueio | `lockSchedule` como primeira instrução, depois lock de linha `SELECT … FOR UPDATE` (`tx.$queryRaw` tagged); o "antes" do evento vem da leitura feita depois dos locks. Evita o deadlock `40P01` entre escritores que mexem em mais de um intervalo | `reschedule-appointment.service`, `approve-appointment.service`, `appointment.repository.lockById` |
 | Limitação teórica (não reproduzida) | Editar contato e concluído/falta não pegam o `lockSchedule`; se o `UPDATE` deles fizer o Postgres reconferir a constraint de sobreposição (o intervalo não muda), ainda pode haver `40P01` (500, nada gravado) contra uma marcação ou remarcação simultânea no mesmo intervalo | reavaliar antes do go-live público |
 | Ordem da trilha de auditoria | `AppointmentEvent.seq` (sequência do banco, ADR 038) ordena a trilha; `createdAt` é a hora de início da transação e não serve para ordenar | schema |
-| T5b × T6 com o mesmo resultado (RN-54) | As duas chamam a mesma função de repositório `cancelForApprovalTimeout(tx, id, now)` | `patient-cancellation.service`, `approval-deadline.sweeper` |
+| T5b × T6 com o mesmo resultado (RN-54) | As duas chamam a mesma função de repositório `cancelForApprovalTimeout(tx, id, now)`, que devolve `{ auditEventId }` ou `null` (não é mais um pendente vencido; nada gravado) e não emite evento. Se o `confirm` perde para o job e a linha está `CANCELLED`/`APPROVAL_TIMEOUT`, responde 200 com esse desfecho, sem segundo evento | `patient-cancellation.service`, `approval-deadline.sweeper` |
+| Cancelamento pelo link (T5, T5b, T10) × dentista, job e outro clique | Sem `lockSchedule` nem `FOR UPDATE`: cancelar não muda intervalo e mexe numa linha só; o `UPDATE` condicional decide. T5/T10 também exigem no `WHERE` o `cancellationToken` usado (link rotacionado no meio do caminho → 404 `INVALID_LINK`). Perdeu a corrida → relê pelo token e responde 409 `INVALID_STATE` (inclusive T5 que perdeu para a aprovação: o novo clique é um T10) | `patient-cancellation.service`, `appointment.repository.cancelByPatient` |
 | Um `AppointmentEvent` por transição (CA-3.17) | `INSERT` só com `count === 1`, na mesma transação | repositório |
 | Um e-mail por transição/lembrete | `Notification.dedupeKey @unique` + `createMany({ skipDuplicates: true })` | `notifications/infra` |
 
@@ -977,7 +978,7 @@ A spec (7) fixa só **quais** rotas são públicas. Mutações exigem JSON (spec
 | `GET /public/availability` | `from`, `to` (`YYYY-MM-DD`, ≤ 31 dias), `serviceId?` | `{ timeZone, durationMinutes, days: [{ date, starts: ISO[] }] }` (todo dia do intervalo, vazio ou não) | 60/min |
 | `POST /public/appointments` | `{ idempotencyKey, startAt, serviceId?, name, phone, email, notes?, captchaToken, website }` | `201 { id, status: 'PENDING', startAt, endAt, cancellationToken }` | 2/min **e** 5/h |
 | `POST /public/cancellation/lookup` | `{ token }` | `{ startAt, endAt, procedureName \| null, status, cancelReason?, canCancel }` (estado **efetivo**, sem gravar) | 10/min |
-| `POST /public/cancellation/confirm` | `{ token }` | `{ status: 'CANCELLED', cancelReason }` (T5, T5b ou T10) | 10/min |
+| `POST /public/cancellation/confirm` | `{ token }` | `200 { status: 'CANCELLED', cancelReason }` (T5, T5b ou T10); já encerrado ou começado → 409 `INVALID_STATE` `{ currentStatus }` (status gravado); 404 `INVALID_LINK` | 10/min |
 
 **Autenticadas**, com `professionalId` vindo de
 `ProfessionalContextService.forUser(req.user.sub)`:
@@ -1060,7 +1061,12 @@ formato de resposta, sem dado do `Patient`.
 - `T10`: confirmado e `now < startAt`.
 - `DENIED`: 409 `INVALID_STATE` (CA-3.19).
 
-Token inexistente, malformado ou expurgado: 404 `INVALID_LINK` (CA-3.20).
+Token inexistente, malformado ou expurgado: 404 `INVALID_LINK` (CA-3.20). A busca é uma só
+(`findByCancellationToken`); byte nulo e surrogate solto, que o banco não aceita em texto, são
+tratados nela como inexistente. Nas demais rotas, o `StorableBodyPipe` (global, antes do
+`ValidationPipe`) responde 400 `VALIDATION_FAILED` a esse texto no corpo; o DTO do token se
+isenta com `@AllowsUnstorableText()`. O `appointment.cancelled` sai depois do commit, só de quem
+gravou a transição.
 
 ### 6.3 Aprovação (T3) e corrida com o job
 
@@ -1152,7 +1158,7 @@ flowchart LR
 | Limite por telefone, sem enumeração | `BOOKING_NOT_ALLOWED` genérico; `SLOT_UNAVAILABLE` único; `INVALID_LINK` único; resposta de T1 sem `Patient` | CA-3.8, CA-3.9, CA-3.10, CA-3.20, CA-3.25 |
 | Sem sobrescrita de cadastro | `PatientRepository.findOrCreateByPhone` nunca atualiza no fluxo público | CA-3.7 |
 | Token | `cancellation-token.ts`; só em corpo de POST; fragmento na URL; `no-referrer`; rotação/anulação (RN-38); invalidado pelo expurgo | CA-2.20, CA-3.2, CA-3.18..3.21 |
-| Validação | `ValidationPipe` global + `common/validation` | CA-3.3, CA-3.27, CA-2.21 |
+| Validação | `StorableBodyPipe` (ADR 039) e `ValidationPipe` globais + `common/validation` | CA-3.3, CA-3.27, CA-2.21 |
 | SQL | Prisma tipado ou `$queryRaw` com template tag; `*Unsafe` proibido (lint) | revisão |
 | E-mail | Assunto fixo, tag `html` com escape, sem CR/LF, sem dado em cabeçalho, sem `notes` | CA-4.13, CA-4.19 |
 | XSS | React; `dangerouslySetInnerHTML` proibido (lint `react/no-danger`) | revisão |

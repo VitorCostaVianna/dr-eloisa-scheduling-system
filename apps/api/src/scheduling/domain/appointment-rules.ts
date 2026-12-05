@@ -132,6 +132,14 @@ export function openRequestStartBound(
   };
 }
 
+/**
+ * Complemento, no WHERE de T5b/T6, para o pedido que não é em cima da hora:
+ * `startAt <= limite` equivale a "prazo de 24h vencido em `now`" (RN-23).
+ */
+export function timedOutStartBound(now: Date): { lte: Date } {
+  return { lte: new Date(now.getTime() + APPROVAL_LEAD_MS) };
+}
+
 /** Desfecho de um PENDING em `now`; vale a regra que venceu primeiro (RN-23 a RN-25). */
 export function pendingOutcome(a: PendingTimes, now: Date): PendingOutcome {
   if (isLastMinuteRequest(a.createdAt, a.startAt)) {

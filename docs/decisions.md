@@ -1197,6 +1197,24 @@ evento acontece com a linha já travada pela transição. A sequência pode ter 
 
 ---
 
+## 039 — Texto que o banco não grava é recusado na borda
+
+**Status:** Aceita (orquestrador, 2026-12-05; o usuário pode rever).
+
+**Contexto:** a revisão da Tarefa 5 da fatia 3 achou que um byte nulo ou um surrogate UTF-16
+solto em qualquer campo de texto do corpo chegava ao Prisma e virava 500, inclusive em rotas
+públicas.
+
+**Decisão:** um pipe global (`StorableBodyPipe`, antes do `ValidationPipe`) responde 400
+`VALIDATION_FAILED` com os nomes dos campos de topo, nunca os valores. Exceção: o token de
+cancelamento, que continua respondendo 404 `INVALID_LINK` (CA-3.20).
+
+**Consequências:** cobre só o corpo; query string, parâmetros de rota e um corpo muito
+aninhado sem texto inválido (ainda pode dar 500) ficam como dívida a conferir no fechamento
+da fatia.
+
+---
+
 ## Índice rápido
 
 | # | Decisão | Área |
@@ -1239,3 +1257,4 @@ evento acontece com a linha já travada pela transição. A sequência pode ter 
 | 036 | Pipeline de CI em GitHub Actions, três camadas | Infra/Testes |
 | 037 | Log HTTP sem cookies de sessão nem IP; campos da lista de afetados do bloqueio | Segurança/LGPD |
 | 038 | `AppointmentEvent.seq` ordena a trilha de auditoria | Dados |
+| 039 | Byte nulo e surrogate solto no corpo → 400 na borda | Backend/Segurança |

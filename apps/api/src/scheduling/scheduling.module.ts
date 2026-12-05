@@ -36,6 +36,8 @@ import { PendingAppointmentsService } from './application/pending-appointments.s
 import { ApproveAppointmentService } from './application/approve-appointment.service';
 import { RejectAppointmentService } from './application/reject-appointment.service';
 import { UpdatePatientService } from './application/update-patient.service';
+import { PatientCancellationService } from './application/patient-cancellation.service';
+import { PublicCancellationController } from './http/public/public-cancellation.controller';
 
 @Module({
   controllers: [
@@ -49,6 +51,7 @@ import { UpdatePatientService } from './application/update-patient.service';
     AppointmentsController,
     PatientsController,
     PublicAppointmentsController,
+    PublicCancellationController,
   ],
   providers: [
     ProfessionalContextService,
@@ -76,6 +79,7 @@ import { UpdatePatientService } from './application/update-patient.service';
     ApproveAppointmentService,
     RejectAppointmentService,
     UpdatePatientService,
+    PatientCancellationService,
     {
       provide: CAPTCHA_VERIFIER,
       useFactory: () =>

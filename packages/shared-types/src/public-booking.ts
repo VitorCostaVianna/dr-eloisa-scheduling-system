@@ -24,6 +24,11 @@ export interface PublicBookingResponse {
   cancellationToken: string;
 }
 
+/** Corpo de POST /public/cancellation/lookup e /confirm: o token vai no corpo, nunca na URL. */
+export interface CancellationTokenRequest {
+  token: string; // 1..CANCELLATION_TOKEN_MAX, sem validar formato (CA-3.20)
+}
+
 /** POST /public/cancellation/lookup: estado efetivo, sem nome, telefone ou e-mail (CA-3.21). */
 export interface CancellationLookupResponse {
   startAt: string;

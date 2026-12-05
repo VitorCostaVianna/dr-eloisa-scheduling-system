@@ -7,8 +7,12 @@ import type {
   CancelledBy,
   Prisma,
 } from '@prisma/client';
+import { isStorableText } from '../../common/validation/storable-text';
 import type { PrismaService } from '../../prisma/prisma.service';
-import { pendingOutcome } from '../domain/appointment-rules';
+import {
+  pendingOutcome,
+  timedOutStartBound,
+} from '../domain/appointment-rules';
 import { NON_OCCUPYING_STATUSES } from '../domain/statuses';
 
 /** Leitura fora ou dentro da transação. */
@@ -92,6 +96,8 @@ export interface TransitionInput {
    * pelo bloqueio (RN-43) para não cancelar quem foi remarcado para fora do período.
    */
   intersects?: { start: Date; end: Date };
+  /** Só casa se o link ainda é este: usado pelo paciente, cujo acesso pode ser rotacionado. */
+  cancellationToken?: string;
   /** Nunca muda identidade, dono, origem nem chave de idempotência. */
   data: Omit<
     Prisma.AppointmentUncheckedUpdateManyInput,
@@ -270,6 +276,94 @@ export class AppointmentRepository {
     return rows.filter((r) => pendingOutcome(r, now) === 'OPEN').length;
   }
 
+  /** Busca por igualdade no índice único (spec 10.4). */
+  findByCancellationToken(
+    db: Db,
+    professionalId: string,
+    token: string,
+  ): Promise<AppointmentRecord | null> {
+    // Texto que o banco recusa (seria 500): nenhum token gravado o contém.
+    if (!isStorableText(token)) return Promise.resolve(null);
+    return db.appointment.findFirst({
+      where: { cancellationToken: token, professionalId },
+      select: APPOINTMENT_SELECT,
+    });
+  }
+
+  /**
+   * T5/T10: CANCELLED por PATIENT + AppointmentEvent na mesma tx. `startAt` é a guarda de
+   * tempo (T5: openRequestStartBound; T10: > now); `token`, a de acesso (spec 10.4).
+   * O cancellationToken fica gravado: o link passa a mostrar "cancelado".
+   */
+  cancelByPatient(
+    tx: Prisma.TransactionClient,
+    c: {
+      professionalId: string;
+      id: string;
+      from: 'PENDING' | 'CONFIRMED';
+      startAt: { gt: Date };
+      token: string;
+    },
+    now: Date,
+  ): Promise<TransitionResult> {
+    return this.transition(tx, {
+      professionalId: c.professionalId,
+      id: c.id,
+      from: [c.from],
+      startAt: c.startAt,
+      cancellationToken: c.token,
+      data: {
+        status: 'CANCELLED',
+        cancelledBy: 'PATIENT',
+        cancelReason: 'PATIENT',
+        cancelledAt: now,
+        closedAt: now,
+      },
+      event: { type: 'CANCELLED', actor: 'PATIENT', toStatus: 'CANCELLED' },
+    });
+  }
+
+  /**
+   * T5b e T6 (RN-54): a única função do cancelamento por prazo vencido. CANCELLED por
+   * SYSTEM + APPROVAL_TIMEOUT e AppointmentEvent na mesma tx, mesmo depois do início
+   * (RN-25). null: não é (mais) um PENDING com esse prazo vencido, e nada foi gravado.
+   * Não emite evento: quem chama emite depois do commit.
+   */
+  async cancelForApprovalTimeout(
+    tx: Prisma.TransactionClient,
+    id: string,
+    now: Date,
+  ): Promise<{ auditEventId: string } | null> {
+    // Sem lock: createdAt e startAt de um PENDING não mudam (RN-22) e o status é
+    // reconferido pelo UPDATE condicional.
+    const a = await tx.appointment.findUnique({
+      where: { id },
+      select: {
+        professionalId: true,
+        status: true,
+        createdAt: true,
+        startAt: true,
+      },
+    });
+    if (a?.status !== 'PENDING') return null;
+    if (pendingOutcome(a, now) !== 'APPROVAL_TIMEOUT') return null;
+    const result = await this.transition(tx, {
+      professionalId: a.professionalId,
+      id,
+      from: ['PENDING'],
+      startAt: timedOutStartBound(now),
+      data: {
+        status: 'CANCELLED',
+        cancelledBy: 'SYSTEM',
+        cancelReason: 'APPROVAL_TIMEOUT',
+        cancelledAt: now,
+        closedAt: now,
+      },
+      event: { type: 'CANCELLED', actor: 'SYSTEM', toStatus: 'CANCELLED' },
+    });
+    return result.ok ? { auditEventId: result.auditEventId } : null;
+  }
+
   findById(
     db: Db,
     professionalId: string,
@@ -370,6 +464,9 @@ export class AppointmentRepository {
           id: t.id,
           professionalId: t.professionalId,
           status: fromStatus,
+          ...(t.cancellationToken
+            ? { cancellationToken: t.cancellationToken }
+            : {}),
           ...(t.startAt ? { startAt: t.startAt } : {}),
           ...(t.intersects
             ? {

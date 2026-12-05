@@ -42,6 +42,8 @@ describe('[Segurança] nega por padrão (spec 10.1)', () => {
     'GET /public/procedures',
     'GET /public/availability',
     'POST /public/appointments',
+    'POST /public/cancellation/lookup',
+    'POST /public/cancellation/confirm',
   ];
 
   // Rotas autenticadas que existem hoje; garante que a varredura não passa vazia.
