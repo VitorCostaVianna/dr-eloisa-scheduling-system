@@ -332,7 +332,7 @@ const { PrismaClient } = require('@prisma/client');
     const service = a.procedureName
       ? await prisma.service.findFirstOrThrow({ where: { name: a.procedureName } })
       : null;
-    const patient = await prisma.patient.create({ data: { name: a.contactName, phone: a.phone } });
+    const patient = await prisma.patient.create({ data: { name: a.patientName ?? a.contactName, email: a.patientEmail ?? null, phone: a.phone } });
     await prisma.appointment.create({
       data: {
         professionalId: professional.id,
@@ -367,6 +367,9 @@ export interface LinkedAppointment {
   status: "PENDING" | "CONFIRMED";
   createdAt?: string;
   procedureName?: string;
+  /** Cadastro diferente do contato do pedido (RN-15); omitido = mesmo nome, sem e-mail. */
+  patientName?: string;
+  patientEmail?: string;
 }
 
 export function insertLinkedAppointment(appt: LinkedAppointment): void {
@@ -393,6 +396,8 @@ const { PrismaClient } = require('@prisma/client');
       where,
       select: {
         status: true, cancelledBy: true, cancelReason: true, updatedAt: true,
+        serviceId: true, startAt: true, endAt: true, rejectionMessage: true, suggestedStartAt: true,
+        patient: { select: { name: true, email: true } },
         _count: { select: { events: true } },
       },
     });
@@ -410,6 +415,13 @@ export interface LinkedState {
   cancelReason: string | null;
   updatedAt: string;
   events: number;
+  serviceId: string | null;
+  startAt: string;
+  endAt: string;
+  rejectionMessage: string | null;
+  suggestedStartAt: string | null;
+  /** Cadastro do paciente (RN-15). */
+  patient: { name: string; email: string | null };
 }
 
 function linkedState(token: string, createdAt = ""): LinkedState {

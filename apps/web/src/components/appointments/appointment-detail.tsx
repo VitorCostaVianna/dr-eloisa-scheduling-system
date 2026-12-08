@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { AppointmentDto, DentistAction, ProcedureDto } from '@sistema-agendamento/shared-types';
 import { formatClinicDate, formatTimeRange, localDateOf } from '@/lib/clinic-time';
+import { notifyPendingCountChanged } from '@/components/dashboard/pending-count-events';
+import { PENDING_LABELS } from '@/components/pending/pending-texts';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -15,9 +17,12 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { APPOINTMENT_STATUS_LABEL, fetchAppointmentDetail } from './appointment-actions';
+import { ApproveDialog } from './approve-dialog';
 import { CancelDialog } from './cancel-dialog';
 import { ContactForm } from './contact-form';
 import { OutcomeActions, type OutcomeKind } from './outcome-actions';
+import { PatientDivergence } from './patient-divergence';
+import { RejectDialog } from './reject-dialog';
 import { RescheduleForm } from './reschedule-form';
 
 export const PATIENT_DIFFERS_LABEL = 'Dados diferentes do cadastro';
@@ -34,7 +39,7 @@ type Mode = 'view' | 'reschedule' | 'contact';
 
 export interface AppointmentDetailProps {
   appointmentId: string;
-  /** Só procedimentos ativos (remarcação). */
+  /** Só procedimentos ativos (remarcação e aprovação). */
   procedures: ProcedureDto[];
   /** Envio em voo (o diálogo não fecha com envio em voo). */
   onSubmittingChange?: (submitting: boolean) => void;
@@ -56,6 +61,7 @@ export function AppointmentDetail({
   const [notice, setNotice] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>('view');
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [decision, setDecision] = useState<'approve' | 'reject' | null>(null);
   // Cada incremento pede uma nova leitura do detalhe (409 → estado atual).
   const [readRequest, setReadRequest] = useState(0);
   // Entre o 409 e a releitura, as ações mostradas podem não valer mais: ficam desabilitadas.
@@ -96,6 +102,8 @@ export function AppointmentDetail({
 
   /** Ação concluída: o detalhe passa a mostrar o agendamento devolvido e a agenda atualiza. */
   function onDone(updated: AppointmentDto) {
+    if (appointment?.status === 'PENDING') notifyPendingCountChanged();
+    setDecision(null);
     readSeq.current++;
     setAppointment(updated);
     setReloading(false);
@@ -108,13 +116,25 @@ export function AppointmentDetail({
 
   /** 409 INVALID_STATE (CA-2.14): o que a tela mostrava não vale mais; relê da API. */
   function onInvalidState(message: string) {
+    if (appointment?.status === 'PENDING') notifyPendingCountChanged();
     setNotice(message);
-    setReloading(true);
-    focusAfterRender.current = true;
     setMode('view');
     setCancelOpen(false);
+    setDecision(null);
+    reload();
+  }
+
+  /** Relê o detalhe e a página: o que está na tela pode ter mudado. */
+  function reload() {
+    setReloading(true);
+    focusAfterRender.current = true;
     router.refresh();
     setReadRequest((n) => n + 1);
+  }
+
+  function decide(next: 'approve' | 'reject') {
+    setNotice(null);
+    setDecision(next);
   }
 
   function goTo(next: Mode) {
@@ -125,7 +145,9 @@ export function AppointmentDetail({
 
   const allowed = new Set<DentistAction>(appointment?.allowedActions ?? []);
   const outcomes = OUTCOMES.filter((kind) => allowed.has(kind));
-  const hasMainActions = allowed.has('RESCHEDULE') || allowed.has('EDIT_CONTACT') || allowed.has('CANCEL');
+  const hasMainActions = (
+    ['APPROVE', 'REJECT', 'RESCHEDULE', 'EDIT_CONTACT', 'CANCEL'] as const
+  ).some((action) => allowed.has(action));
 
   return (
     <section
@@ -169,11 +191,10 @@ export function AppointmentDetail({
         />
       ) : (
         <>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm [&>dd]:[overflow-wrap:anywhere]">
             <dt className="font-medium">Nome</dt>
             <dd data-field="contactName" className="flex flex-wrap items-center gap-2">
               {appointment.contactName}
-              {/* RN-15: só sinaliza; atualizar o cadastro é da fatia 3. */}
               {showsPatientDiffers(appointment) && (
                 <Badge variant="outline">{PATIENT_DIFFERS_LABEL}</Badge>
               )}
@@ -195,9 +216,33 @@ export function AppointmentDetail({
               {appointment.notes ?? 'Sem observação'}
             </dd>
           </dl>
+          <PatientDivergence
+            appointment={appointment}
+            disabled={reloading}
+            onUpdated={() => {
+              setNotice(null);
+              reload();
+            }}
+            onSubmittingChange={onSubmittingChange}
+          />
           {/* RN-36: cada botão só se a API disse que a ação vale agora. */}
           {hasMainActions && (
             <div role="group" aria-label="Ações" className="flex flex-wrap gap-2">
+              {allowed.has('APPROVE') && (
+                <Button type="button" disabled={reloading} onClick={() => decide('approve')}>
+                  {PENDING_LABELS.approve}
+                </Button>
+              )}
+              {allowed.has('REJECT') && (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={reloading}
+                  onClick={() => decide('reject')}
+                >
+                  {PENDING_LABELS.reject}
+                </Button>
+              )}
               {allowed.has('RESCHEDULE') && (
                 <Button
                   type="button"
@@ -241,6 +286,27 @@ export function AppointmentDetail({
             onSubmittingChange={onSubmittingChange}
             disabled={reloading}
           />
+          {allowed.has('APPROVE') && (
+            <ApproveDialog
+              appointment={appointment}
+              procedures={procedures}
+              open={decision === 'approve'}
+              onOpenChange={(next) => setDecision(next ? 'approve' : null)}
+              onDone={onDone}
+              onInvalidState={onInvalidState}
+              onSubmittingChange={onSubmittingChange}
+            />
+          )}
+          {allowed.has('REJECT') && (
+            <RejectDialog
+              appointment={appointment}
+              open={decision === 'reject'}
+              onOpenChange={(next) => setDecision(next ? 'reject' : null)}
+              onDone={onDone}
+              onInvalidState={onInvalidState}
+              onSubmittingChange={onSubmittingChange}
+            />
+          )}
           {allowed.has('CANCEL') && (
             <CancelDialog
               appointment={appointment}

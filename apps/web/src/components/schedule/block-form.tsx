@@ -9,6 +9,7 @@ import {
   type CreateBlockRequest,
 } from '@sistema-agendamento/shared-types';
 import { apiFetch } from '@/lib/api-client';
+import { notifyPendingCountChanged } from '@/components/dashboard/pending-count-events';
 import { DEFAULT_ERROR_MESSAGE, messageFor, parseErrorCode, readApiError } from '@/lib/api-errors';
 import { clinicLocalToIso } from '@/lib/clinic-time';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -174,6 +175,8 @@ export function BlockForm({ onDone }: BlockFormProps) {
     setPreview(null);
     setReason('');
     onDone?.();
+    // RN-43: o bloqueio pode cancelar pedidos pendentes.
+    notifyPendingCountChanged();
     router.refresh();
   }
 
