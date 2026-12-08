@@ -662,6 +662,13 @@ só o lint, que no CI não leva `--fix`.
   - [ ] riscos aceitos na fatia 3 reavaliados: `40P01` teórico (editar contato e
         concluído/falta sem `lockSchedule`, arquitetura 2.8); expurgo segurando o lock da
         agenda por mais de 10 s faz uma escrita simultânea falhar com 500;
+  - [ ] boot de produção recusar `SCHEDULER_ENABLED=false` (sem os jobs não rodam os prazos
+        nem o expurgo da RN-70);
+  - [ ] `TURNSTILE_SECRET_KEY` usada sem espaços nas bordas: o boot apara o valor, o
+        verificador não, e um `\r` no `.env` recusaria todo pedido;
+  - [ ] corpo JSON muito aninhado responde 4xx, não 500;
+  - [ ] honeypot distinguível por quem comparar respostas, e a recusa da RN-16 por tempo:
+        aceitar ou corrigir;
   - [ ] processo que não dorme.
 
 ---
