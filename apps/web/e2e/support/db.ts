@@ -319,3 +319,116 @@ export function deletePatientByPhone(phoneE164: string): void {
     stdio: "inherit",
   });
 }
+
+// Agendamento com link de cancelamento (fatia 3), direto no banco: o POST público aceita 2/min
+// por IP na suíte inteira. O procedimento, se houver, já existe (`insertProcedure`).
+const INSERT_LINKED_SCRIPT = `
+const { PrismaClient } = require('@prisma/client');
+(async () => {
+  const prisma = new PrismaClient();
+  try {
+    const a = JSON.parse(process.env.E2E_LINKED);
+    const professional = await prisma.professional.findFirstOrThrow();
+    const service = a.procedureName
+      ? await prisma.service.findFirstOrThrow({ where: { name: a.procedureName } })
+      : null;
+    const patient = await prisma.patient.create({ data: { name: a.contactName, phone: a.phone } });
+    await prisma.appointment.create({
+      data: {
+        professionalId: professional.id,
+        patientId: patient.id,
+        serviceId: service ? service.id : null,
+        source: 'PUBLIC',
+        contactName: a.contactName,
+        contactEmail: a.contactEmail,
+        notes: a.notes,
+        cancellationToken: a.cancellationToken,
+        startAt: new Date(a.startAt),
+        endAt: new Date(a.endAt),
+        status: a.status,
+        createdAt: a.createdAt ? new Date(a.createdAt) : undefined,
+      },
+    });
+  } finally {
+    await prisma.$disconnect();
+  }
+})().catch((e) => { console.error(e); process.exit(1); });
+`;
+
+export interface LinkedAppointment {
+  /** Único por teste: é a chave da limpeza (`deleteAppointmentsByContactName`). */
+  contactName: string;
+  phone: string;
+  contactEmail: string;
+  notes: string;
+  cancellationToken: string;
+  startAt: string;
+  endAt: string;
+  status: "PENDING" | "CONFIRMED";
+  createdAt?: string;
+  procedureName?: string;
+}
+
+export function insertLinkedAppointment(appt: LinkedAppointment): void {
+  const env = loadApiTestEnv();
+  assertTestDatabaseUrl(env.DATABASE_URL);
+  execFileSync(process.execPath, ["-e", INSERT_LINKED_SCRIPT], {
+    cwd: API_DIR,
+    env: { ...process.env, ...env, E2E_LINKED: JSON.stringify(appt) },
+    stdio: "inherit",
+  });
+}
+
+// Lê (e, com E2E_CREATED_AT, antes envelhece) o agendamento do link.
+const LINKED_STATE_SCRIPT = `
+const { PrismaClient } = require('@prisma/client');
+(async () => {
+  const prisma = new PrismaClient();
+  try {
+    const where = { cancellationToken: process.env.E2E_TOKEN };
+    if (process.env.E2E_CREATED_AT) {
+      await prisma.appointment.update({ where, data: { createdAt: new Date(process.env.E2E_CREATED_AT) } });
+    }
+    const a = await prisma.appointment.findUniqueOrThrow({
+      where,
+      select: {
+        status: true, cancelledBy: true, cancelReason: true, updatedAt: true,
+        _count: { select: { events: true } },
+      },
+    });
+    const { _count, ...state } = a;
+    process.stdout.write(JSON.stringify({ ...state, events: _count.events }));
+  } finally {
+    await prisma.$disconnect();
+  }
+})().catch((e) => { console.error(e); process.exit(1); });
+`;
+
+export interface LinkedState {
+  status: string;
+  cancelledBy: string | null;
+  cancelReason: string | null;
+  updatedAt: string;
+  events: number;
+}
+
+function linkedState(token: string, createdAt = ""): LinkedState {
+  const env = loadApiTestEnv();
+  assertTestDatabaseUrl(env.DATABASE_URL);
+  const out = execFileSync(process.execPath, ["-e", LINKED_STATE_SCRIPT], {
+    cwd: API_DIR,
+    env: { ...process.env, ...env, E2E_TOKEN: token, E2E_CREATED_AT: createdAt },
+    stdio: ["ignore", "pipe", "inherit"],
+    encoding: "utf8",
+  });
+  return JSON.parse(out) as LinkedState;
+}
+
+export function readAppointmentByToken(token: string): LinkedState {
+  return linkedState(token);
+}
+
+/** Muda o `createdAt` (ex.: faz vencer o prazo das 24h com a página já aberta). */
+export function setAppointmentCreatedAt(token: string, createdAt: string): void {
+  linkedState(token, createdAt);
+}

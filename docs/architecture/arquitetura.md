@@ -727,6 +727,8 @@ apps/web/src/app/
 - **Link de cancelamento `/cancelar#{token}`** (spec 10.4) **(ADR-C 11)**.
 - `headers()` no `next.config.ts`: `Referrer-Policy: no-referrer` em `/cancelar` e
   `/agendar` (CA-3.21).
+- Fragmento vazio ou com mais de 256 caracteres: `CancelByLink` mostra "link inválido" sem
+  chamar a API (o DTO responderia 400, e a CA-3.20 quer um único resultado para link malformado).
 
 <a id="3-2-server-client"></a>
 ### 3.2 Server vs. Client Components
