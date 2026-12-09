@@ -630,7 +630,8 @@ sequenceDiagram
 
   `EMAIL_SENDER=provider|mailpit|fake`; em produção, qualquer coisa diferente de
   `provider` derruba o boot.
-- **Templates:** funções puras em `notifications/domain/templates/<kind>.ts`. O `html` é
+- **Templates:** funções puras em `notifications/domain/templates/render-email.ts`, uma
+  entrada por kind. O `html` é
   montado com a tag `html\`…\``, que escapa toda interpolação (CA-4.13). Assunto fixo
   (RN-64). Datas com `formatClinicDateTime()` (CA-4.15). Nunca `notes`; a justificativa da
   dentista entra escapada (RN-64). Sem biblioteca de template.

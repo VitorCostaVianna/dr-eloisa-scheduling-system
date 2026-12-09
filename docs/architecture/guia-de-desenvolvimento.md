@@ -264,9 +264,9 @@ com a forma **real** do erro (ADR 007).
 1. Kind na união `NotificationKind`, com o nome da spec 6.8.
 2. Mapeamento em `notification-plan.ts`: paciente só com `contactEmail`; respeitar
    `notifyPatient`; T5b igual a T6.
-3. Template `notifications/domain/templates/<kind>.ts`:
+3. Entrada do kind em `TEMPLATES`, em `notifications/domain/templates/render-email.ts`:
    - `subject` constante;
-   - `render(data) → { subject, text, html }`, com HTML só via tag `html`;
+   - `body` em parágrafos; `renderEmail` monta `text` e `html` (HTML só via tag `html`);
    - datas com `formatClinicDateTime`;
    - nunca `notes`; texto da dentista (justificativa) só escapado.
 4. Unit:
