@@ -718,7 +718,7 @@ apps/web/src/app/
     privacidade/page.tsx          # aviso de privacidade (portão de go-live)
   login/page.tsx                  # existe; ganha ?next= validado (CA-4.1, fatia 4)
   dashboard/                      # proxy.ts (matcher /dashboard/:path*)
-    layout.tsx                    # getCurrentUser() + contador de pendentes (CA-3.22)
+    layout.tsx                    # getCurrentUser(); o contador de pendentes (CA-3.22) é lido pelo menu, no navegador
     page.tsx                      # redirect para /dashboard/agenda
     agenda/page.tsx               # semana (?semana=YYYY-MM-DD); desbloquear feriado no cabeçalho do dia
     pedidos/page.tsx              # pendentes, prazo, recusa em lote (fatia 3)
@@ -744,7 +744,7 @@ apps/web/src/app/
 |---|---|---|
 | `/agendar` | Página, textos, procedimentos (SEO, ADR 004), `await connection()` | `BookingWidget` (procedimento → dias → horários → formulário → sucesso com link), `TurnstileWidget` |
 | `/cancelar` | Casca estática | `CancelByLink` (lookup → botão → confirm; mensagem de RN-54) |
-| `/dashboard/layout` | Usuário + contador de pendentes | Navegação |
+| `/dashboard/layout` | Usuário (429 não desloga) | Navegação + contador de pendentes, lido no navegador |
 | `/dashboard/agenda` | `GET /calendar` da semana | `WeekView`; diálogos de marcar, remarcar/redimensionar, editar contato, cancelar, aprovar, recusar (justificativa + sugestão), desbloquear feriado |
 | `/dashboard/pedidos` | Pendentes | Seleção múltipla + recusa em lote; aprovar com ajuste; aviso de divergência (RN-15) |
 | `/dashboard/bloqueios` | Bloqueios + feriados do ano | Formulário de bloqueio com prévia e "manter" (RN-43); desbloquear/desfazer (RN-46) |

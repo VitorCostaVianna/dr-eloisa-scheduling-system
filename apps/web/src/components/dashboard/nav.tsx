@@ -19,7 +19,7 @@ const ITEMS = [
 ] as const;
 
 export interface DashboardNavProps {
-  /** Pedidos pendentes abertos no carregamento da página; ausente = não deu para contar. */
+  /** Número mostrado até a primeira leitura responder; ausente = sem número. */
   pendingCount?: number;
 }
 
