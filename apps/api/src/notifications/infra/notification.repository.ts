@@ -108,6 +108,19 @@ export class NotificationRepository {
     });
   }
 
+  countFailed(): Promise<number> {
+    return this.prisma.notification.count({ where: { status: 'FAILED' } });
+  }
+
+  async oldestPendingCreatedAt(): Promise<Date | null> {
+    const oldest = await this.prisma.notification.findFirst({
+      where: { status: 'PENDING' },
+      orderBy: { createdAt: 'asc' },
+      select: { createdAt: true },
+    });
+    return oldest?.createdAt ?? null;
+  }
+
   async existsByDedupeKey(dedupeKey: string): Promise<boolean> {
     return (await this.prisma.notification.count({ where: { dedupeKey } })) > 0;
   }

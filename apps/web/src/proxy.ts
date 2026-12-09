@@ -18,14 +18,18 @@ export function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Guarda o destino (ex.: o link do e-mail de um pedido) para depois do login.
+  const next = `${request.nextUrl.pathname}${request.nextUrl.search}`;
+
   if (request.cookies.has('refresh_token')) {
-    const next = `${request.nextUrl.pathname}${request.nextUrl.search}`;
     const refreshUrl = new URL('/api/refresh-and-continue', request.url);
     refreshUrl.searchParams.set('next', next);
     return NextResponse.redirect(refreshUrl);
   }
 
-  return NextResponse.redirect(new URL('/login', request.url));
+  const loginUrl = new URL('/login', request.url);
+  loginUrl.searchParams.set('next', next);
+  return NextResponse.redirect(loginUrl);
 }
 
 export const config = {

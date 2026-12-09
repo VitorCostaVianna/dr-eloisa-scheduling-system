@@ -1,5 +1,6 @@
 import { getCurrentUser } from '@/lib/auth';
 import { DashboardNav } from '@/components/dashboard/nav';
+import { FailedNotificationsNotice } from '@/components/dashboard/failed-notifications-notice';
 
 export default async function DashboardLayout({ children }: LayoutProps<'/dashboard'>) {
   // Redireciona para /login se a sessão não for válida (a checagem real é da API).
@@ -10,6 +11,7 @@ export default async function DashboardLayout({ children }: LayoutProps<'/dashbo
   return (
     <div className="flex flex-1 flex-col">
       <DashboardNav />
+      <FailedNotificationsNotice />
       <div className="flex flex-1 flex-col p-6">{children}</div>
     </div>
   );

@@ -1,8 +1,16 @@
 import { Logger } from '@nestjs/common';
 
+// Memória do processo (arquitetura §11): zera no restart.
+const lastRuns = new Map<string, string>();
+
+/** Último término com sucesso de cada job desde o boot, para o `/ops/status`. */
+export function lastJobRuns(): { job: string; finishedAt: string }[] {
+  return [...lastRuns].map(([job, finishedAt]) => ({ job, finishedAt }));
+}
+
 /**
  * O que todo job faz em volta do caso de uso (arquitetura §2.9): não sobrepor execuções no
- * mesmo processo e logar o desfecho, sem dado pessoal.
+ * mesmo processo, logar o desfecho (sem dado pessoal) e registrar o último run.
  */
 export class JobRunner {
   private readonly logger: Logger;
@@ -20,6 +28,7 @@ export class JobRunner {
     const durationMs = () => Math.round(performance.now() - startedAt);
     try {
       const counts = await work();
+      lastRuns.set(this.job, new Date().toISOString());
       this.logger.log({
         event: 'job.finished',
         job: this.job,

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { SchedulingModule } from '../scheduling/scheduling.module';
 import { AppointmentEventsListener } from './application/appointment-events.listener';
 import { NotificationDispatcherService } from './application/notification-dispatcher.service';
+import { OpsStatusService } from './application/ops-status.service';
 import { ReminderPlannerService } from './application/reminder-planner.service';
 import {
   EMAIL_CONFIG,
@@ -13,6 +14,7 @@ import { FakeEmailSender } from './infra/fake.email-sender';
 import { MailpitEmailSender } from './infra/mailpit.email-sender';
 import { NotificationRepository } from './infra/notification.repository';
 import { ProviderEmailSender } from './infra/provider.email-sender';
+import { OpsStatusController } from './http/ops-status.controller';
 import { DispatchJob } from './jobs/dispatch.job';
 import { ReminderJob } from './jobs/reminder.job';
 
@@ -35,6 +37,7 @@ function createEmailSender(config: EmailConfig): EmailSender {
 
 @Module({
   imports: [SchedulingModule],
+  controllers: [OpsStatusController],
   providers: [
     // Lida no boot em todo ambiente: configuração inválida derruba a app.
     { provide: EMAIL_CONFIG, useFactory: () => loadEmailConfig(process.env) },
@@ -47,6 +50,7 @@ function createEmailSender(config: EmailConfig): EmailSender {
     AppointmentEventsListener,
     NotificationDispatcherService,
     ReminderPlannerService,
+    OpsStatusService,
     DispatchJob,
     ReminderJob,
   ],

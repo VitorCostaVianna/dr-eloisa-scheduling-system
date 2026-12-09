@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api-client';
+import { getSafeRedirectPath } from '@/lib/safe-redirect';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -25,7 +26,9 @@ export default function LoginPage() {
       return;
     }
 
-    router.push('/dashboard');
+    // Lido só no envio: `useSearchParams` obrigaria a envolver a página em <Suspense>.
+    const next = new URLSearchParams(window.location.search).get('next');
+    router.push(getSafeRedirectPath(next, window.location.origin));
   }
 
   return (

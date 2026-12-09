@@ -444,3 +444,62 @@ export function readAppointmentByToken(token: string): LinkedState {
 export function setAppointmentCreatedAt(token: string, createdAt: string): void {
   linkedState(token, createdAt);
 }
+
+// Fatia 4: id do agendamento (link do e-mail) e linhas FAILED da outbox (aviso do painel).
+// Mesmo padrão dos helpers acima.
+const OPS_FIXTURE_SCRIPT = `
+const { PrismaClient } = require('@prisma/client');
+(async () => {
+  const prisma = new PrismaClient();
+  try {
+    const op = JSON.parse(process.env.E2E_OPS_OP);
+    if (op.kind === 'appointmentId') {
+      const a = await prisma.appointment.findUniqueOrThrow({
+        where: { cancellationToken: op.token },
+        select: { id: true },
+      });
+      process.stdout.write(a.id);
+    } else if (op.kind === 'insertFailed') {
+      const now = new Date();
+      await prisma.notification.create({
+        data: { kind: 'request_received', dedupeKey: op.dedupeKey, status: 'FAILED', attempts: 5, nextAttemptAt: now, createdAt: now },
+      });
+    } else if (op.kind === 'deleteAllFailed') {
+      await prisma.notification.deleteMany({ where: { status: 'FAILED' } });
+    } else {
+      throw new Error('operação desconhecida: ' + op.kind);
+    }
+  } finally {
+    await prisma.$disconnect();
+  }
+})().catch((e) => { console.error(e); process.exit(1); });
+`;
+
+function runOpsOp(
+  op:
+    | { kind: "appointmentId"; token: string }
+    | { kind: "insertFailed"; dedupeKey: string }
+    | { kind: "deleteAllFailed" },
+): string {
+  const env = loadApiTestEnv();
+  assertTestDatabaseUrl(env.DATABASE_URL);
+  return execFileSync(process.execPath, ["-e", OPS_FIXTURE_SCRIPT], {
+    cwd: API_DIR,
+    env: { ...process.env, ...env, E2E_OPS_OP: JSON.stringify(op) },
+    stdio: ["ignore", "pipe", "inherit"],
+    encoding: "utf8",
+  });
+}
+
+export function appointmentIdByToken(token: string): string {
+  return runOpsOp({ kind: "appointmentId", token });
+}
+
+/** Uma `Notification` em `FAILED`, sem agendamento. */
+export function insertFailedNotification(dedupeKey: string): void {
+  runOpsOp({ kind: "insertFailed", dedupeKey });
+}
+
+export function deleteFailedNotifications(): void {
+  runOpsOp({ kind: "deleteAllFailed" });
+}

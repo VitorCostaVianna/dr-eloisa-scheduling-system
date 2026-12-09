@@ -77,6 +77,7 @@ describe('[Segurança] nega por padrão (spec 10.1)', () => {
     'PATCH /procedures/:id',
     'POST /patients/lookup',
     'GET /working-hours',
+    'GET /ops/status',
   ];
 
   const label = (r: RouteInfo) => `${r.method} ${r.path}`;
