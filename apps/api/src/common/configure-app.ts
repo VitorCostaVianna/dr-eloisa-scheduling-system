@@ -47,6 +47,12 @@ function assertProductionEnv(env: NodeJS.ProcessEnv): void {
       'TURNSTILE_SECRET_KEY é uma chave de teste da Cloudflare: use a chave real em produção',
     );
   }
+  // Sem os jobs não rodam os prazos de aprovação, o expurgo (RN-70) nem o envio.
+  if (env.SCHEDULER_ENABLED === 'false') {
+    throw new Error(
+      'SCHEDULER_ENABLED=false não é aceito em produção: os jobs precisam rodar',
+    );
+  }
   // Lança sem `EMAIL_SENDER=provider` e a chave: nenhum e-mail sairia.
   loadEmailConfig(env);
 }

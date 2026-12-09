@@ -375,7 +375,7 @@ a cada resposta; sem ela, a frase termina em "por telefone.".
 
 | HTTP | `code` | Quando | `details` | Ref. |
 |---|---|---|---|---|
-| 400 | `VALIDATION_FAILED` | DTO inválido, texto que o banco não grava (ADR 039; inclui campo extra como `phone` na edição de contato), intervalo > 31 dias, data inválida, justificativa > 500 | `{ fields: string[] }` (nomes, nunca valores) | RN-11, CA-1.21, CA-2.21, CA-3.3, CA-3.27 |
+| 400 | `VALIDATION_FAILED` | DTO inválido, corpo JSON com mais de 32 níveis, texto que o banco não grava (ADR 039; inclui campo extra como `phone` na edição de contato), intervalo > 31 dias, data inválida, justificativa > 500 | `{ fields: string[] }` (nomes, nunca valores) | RN-11, CA-1.21, CA-2.21, CA-3.3, CA-3.27 |
 | 401 | (guard) | Sem sessão | — | CA-1.22 |
 | 404 | `NOT_FOUND` | Id inexistente (painel) | — | — |
 | 404 | `INVALID_LINK` | Token inexistente, malformado ou expurgado; mesmo corpo e caminho de código | — | CA-3.20 |
@@ -412,7 +412,8 @@ tabela e loga só 5xx, com `err.name` e sem a `message` do Prisma, que pode cont
   - `@IsLocalDate()` valida `YYYY-MM-DD`;
   - `@IsIsoInstant()` exige ISO 8601 com `Z` ou offset.
 - **Normalização** (trim, E.164, e-mail minúsculo) acontece no caso de uso, com funções de
-  `domain/`, e não em `@Transform`.
+  `domain/`, e não em `@Transform`. O limite do nome é medido depois do trim
+  (`@IsTrimmedName()`, nos DTOs de pedido público, marcação direta, contato e paciente).
 - **Front:** Zod (já no `shared-types`) só para dar feedback nos formulários.
 - **Constantes no `shared-types`:**
   - `PROCEDURE_DURATIONS = [30, 60, 90]` (RN-05);
@@ -548,7 +549,8 @@ um teste descartável de import antes de instalar.
 | `notification-dispatch` (fatia 4) | a cada 1 min | Reserva e envia (2.10) | Reserva com prazo |
 
 - `ScheduleModule.forRoot()` só entra no `AppModule` se `SCHEDULER_ENABLED !== 'false'`
-  (`false` no `.env.test`; os testes chamam `run(now)` direto).
+  (`false` no `.env.test`; os testes chamam `run(now)` direto). Em produção o boot recusa
+  `false`.
 - Classe de job fina: o cron chama `service.run(this.clock.now())`. As expressões de 5 e
   15 min ficam em UTC; o do expurgo usa `timeZone`.
 - Execução sobreposta no mesmo processo: flag `running` na classe (ou `waitForCompletion`,
@@ -556,7 +558,7 @@ um teste descartável de import antes de instalar.
 - Mais de uma instância: correto por construção, só repete trabalho (spec 9.3).
 - Todo job loga `job.finished` com `job`, `durationMs` e contagens (`cancelled`,
   `expired`, `purgedAppointments`, `purgedPatients`, `planned`, `sent`, `failed`), sem PII.
-  O último run fica em memória para o `/ops/status` (fatia 4, junto com a rota).
+  O último run (hora do `Clock`) fica em memória para o `/ops/status`.
 - Execução que falha loga `job.failed` (`job`, `durationMs`, `error` = só o nome do erro), sem
   `job.finished`, e não propaga: a próxima rodada tenta de novo. No job de prazo, a falha de
   uma linha loga `job.row_failed` (`appointmentId`, nome do erro) e conta em `failed`.
@@ -762,6 +764,11 @@ apps/web/src/app/
   (`src/lib/api-server.ts`, com `import 'server-only'`), que encaminha o cookie como o
   `getCurrentUser()` já faz e redireciona para `/login` em 401. Em produção, o cookie com
   `Domain=agenda.draeloisapaiva.com.br` chega à web e é repassado para `api.agenda.`.
+- **Sessão no layout do painel:** `getCurrentUser()` (`src/lib/auth.ts`) consulta
+  `/auth/me` e redireciona para `/login` quando a API recusa a sessão (401, 403). Devolve
+  `null` em 429 e 5xx: não deu para conferir a sessão, então a página segue sem deslogar, e
+  as leituras de dados dela continuam exigindo a sessão na API. Quem usar o retorno precisa
+  tratar o `null`.
 - **Mutação no painel:** o Client Component chama `apiFetch` (existe, faz refresh em 401)
   e depois `router.refresh()`.
 - **Sem Server Actions:** seriam um segundo caminho de autenticação ao lado do
@@ -1203,7 +1210,7 @@ flowchart LR
 | `CORS_ORIGIN` | api | `http://localhost:3000` | `https://agenda.draeloisapaiva.com.br` | existe |
 | `COOKIE_DOMAIN` | api | (ausente → host-only) | `agenda.draeloisapaiva.com.br` | spec 9.9; set **e** clear |
 | `WEB_BASE_URL` | api | `http://localhost:3000` | `https://agenda.draeloisapaiva.com.br` | links nos e-mails |
-| `SCHEDULER_ENABLED` | api | `true` (`false` no `.env.test`) | `true` | 2.9 |
+| `SCHEDULER_ENABLED` | api | `true` (`false` no `.env.test`) | `true` | 2.9; o boot recusa `false` em produção |
 | `TURNSTILE_SECRET_KEY` | api | chave de teste da Cloudflare | segredo real | fail-closed em produção; o boot recusa ausência e as chaves de teste |
 | `EMAIL_SENDER` | api | `mailpit` (`fake` no `.env.test`) | `provider` | 2.10 |
 | `MAILPIT_URL` | api | `http://localhost:8025` | — | |

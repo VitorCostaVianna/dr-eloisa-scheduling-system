@@ -1209,9 +1209,12 @@ públicas.
 `VALIDATION_FAILED` com os nomes dos campos de topo, nunca os valores. Exceção: o token de
 cancelamento, que continua respondendo 404 `INVALID_LINK` (CA-3.20).
 
-**Consequências:** cobre só o corpo; query string, parâmetros de rota e um corpo muito
-aninhado sem texto inválido (ainda pode dar 500) ficam como dívida a conferir no fechamento
-da fatia.
+**Consequências:** cobre só o corpo; query string e parâmetros de rota ficam como dívida a
+conferir.
+
+**Emenda (fatia 4, 2026-12-09):** o mesmo pipe recusa com 400 `VALIDATION_FAILED` corpo com
+mais de 32 níveis de aninhamento (antes dava 500), inclusive nos DTOs que aceitam texto não
+gravável.
 
 ---
 

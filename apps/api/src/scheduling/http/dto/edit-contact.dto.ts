@@ -2,29 +2,23 @@ import {
   IsEmail,
   IsOptional,
   IsString,
-  Length,
   MaxLength,
   ValidateIf,
 } from 'class-validator';
-import {
-  EMAIL_MAX,
-  NAME_MAX,
-  NAME_MIN,
-  NOTES_MAX,
-} from '@sistema-agendamento/shared-types';
+import { EMAIL_MAX, NOTES_MAX } from '@sistema-agendamento/shared-types';
 import {
   NoControlChars,
   NoControlCharsExceptLineBreaks,
 } from '../../../common/validation/no-control-chars';
+import { IsTrimmedName } from './is-trimmed-name.validator';
 
 // Sem phone/professionalId/status: forbidNonWhitelisted devolve 400 (RN-38: telefone não
 // muda aqui). Corpo sem nenhum dos três campos é rejeitado no controller. `notes` aceita
 // quebra de linha (Decisão 3).
 export class EditContactDto {
-  // Após trim o caso de uso revalida.
   @ValidateIf((o: EditContactDto) => o.contactName !== undefined)
   @IsString()
-  @Length(NAME_MIN, NAME_MAX)
+  @IsTrimmedName()
   @NoControlChars()
   contactName?: string;
 

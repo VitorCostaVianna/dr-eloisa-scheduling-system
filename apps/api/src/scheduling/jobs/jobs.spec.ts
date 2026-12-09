@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { Test } from '@nestjs/testing';
 import { FixedClock, clinicInstant } from '../../../test/support/clock';
+import { lastJobRuns } from '../../common/scheduler/job-runner';
 import { schedulerImports } from '../../common/scheduler/scheduler-imports';
 import { CLOCK } from '../../common/time/clock';
 import {
@@ -69,6 +70,13 @@ describe.each(CASES)('job $name (arquitetura 2.9)', (c) => {
         durationMs: expect.any(Number) as number,
         ...c.result,
       },
+    ]);
+  });
+
+  it('o último run do /ops/status vem do Clock, não do relógio do sistema', async () => {
+    await handle(c.build(jest.fn().mockResolvedValue(c.result)));
+    expect(lastJobRuns().filter((r) => r.job === c.name)).toEqual([
+      { job: c.name, finishedAt: now.toISOString() },
     ]);
   });
 

@@ -246,11 +246,11 @@ com a forma **real** do erro (ADR 007).
 3. Classe fina em `<modulo>/jobs/<nome>.job.ts`:
    - `@Cron(expr, { name })` (o horário local só via `timeZone: CLINIC_TIME_ZONE`, como no
      expurgo);
-   - `handle()` = `new JobRunner(<nome>).run(() => service.run(this.clock.now()))`
-     (`common/scheduler/job-runner.ts`: flag `running`, `job.finished` com contagens, `job.failed` só com o
-     nome do erro);
-   - atualiza o último run (a partir da fatia 4, no `JobRunner`).
-4. `ScheduleModule.forRoot()` só se `SCHEDULER_ENABLED !== 'false'`.
+   - `handle()` = `this.runner.run(this.clock, (now) => service.run(now))`, com
+     `runner = new JobRunner(<nome>)` (`common/scheduler/job-runner.ts`: flag `running`,
+     `job.finished` com contagens, `job.failed` só com o nome do erro, último run pelo `Clock`).
+4. `ScheduleModule.forRoot()` só se `SCHEDULER_ENABLED !== 'false'` (o boot de produção
+   recusa `false`).
 5. Testes `int-spec` chamando `run(now)`:
    - antes do limite, nada muda;
    - no limite, muda;
@@ -662,11 +662,11 @@ só o lint, que no CI não leva `--fix`.
   - [ ] riscos aceitos na fatia 3 reavaliados: `40P01` teórico (editar contato e
         concluído/falta sem `lockSchedule`, arquitetura 2.8); expurgo segurando o lock da
         agenda por mais de 10 s faz uma escrita simultânea falhar com 500;
-  - [ ] boot de produção recusar `SCHEDULER_ENABLED=false` (sem os jobs não rodam os prazos
+  - [x] boot de produção recusar `SCHEDULER_ENABLED=false` (sem os jobs não rodam os prazos
         nem o expurgo da RN-70);
-  - [ ] `TURNSTILE_SECRET_KEY` usada sem espaços nas bordas: o boot apara o valor, o
+  - [x] `TURNSTILE_SECRET_KEY` usada sem espaços nas bordas: o boot apara o valor, o
         verificador não, e um `\r` no `.env` recusaria todo pedido;
-  - [ ] corpo JSON muito aninhado responde 4xx, não 500;
+  - [x] corpo JSON muito aninhado responde 4xx, não 500;
   - [ ] honeypot distinguível por quem comparar respostas, e a recusa da RN-16 por tempo:
         aceitar ou corrigir;
   - [ ] processo que não dorme.
@@ -727,7 +727,8 @@ só o lint, que no CI não leva `--fix`.
 - Depois de mudar o schema sem `migrate dev`: `pnpm --filter api exec prisma generate`.
 - Texto com byte nulo ou surrogate solto não grava no Postgres e virava 500: o
   `StorableBodyPipe` (ADR 039) cobre o **corpo**; query e parâmetro de rota não passam por
-  ele.
+  ele. O mesmo pipe recusa corpo com mais de 32 níveis (estourava a pilha no
+  class-transformer).
 - Transação que muda intervalo (aprovar com duração maior, remarcar) sem `lockSchedule` dá
   `40P01` contra outra escrita no mesmo trecho (ADR 025, emenda).
 

@@ -12,6 +12,7 @@ const KEYS = [
   'WEB_BASE_URL',
   'CLINIC_NAME',
   'CLINIC_ADDRESS',
+  'SCHEDULER_ENABLED',
 ] as const;
 
 /**
@@ -58,6 +59,8 @@ describe('Boot em produção (e2e)', () => {
     WEB_BASE_URL: 'https://agenda.draeloisapaiva.com.br',
     CLINIC_NAME: 'Consultório Dra. Eloísa',
     CLINIC_ADDRESS: 'Rua das Flores, 100, Belo Horizonte',
+    // O .env.test desliga o agendador; em produção isso é recusado.
+    SCHEDULER_ENABLED: 'true',
   };
 
   // Chaves secretas de teste documentadas pela Cloudflare: passa sempre, falha sempre e
@@ -100,6 +103,8 @@ describe('Boot em produção (e2e)', () => {
       ['WEB_BASE_URL', 'local', 'http://localhost:3000'],
       ['CLINIC_NAME', 'ausente', undefined],
       ['CLINIC_ADDRESS', 'só com espaços', '   '],
+      // Sem jobs não há prazo de aprovação nem o expurgo da RN-70.
+      ['SCHEDULER_ENABLED', 'false', 'false'],
     ])(
       '%s %s → o boot falha citando a variável',
       async (key, _label, value) => {
@@ -108,6 +113,12 @@ describe('Boot em produção (e2e)', () => {
         );
       },
     );
+
+    it('[RN-70] sem SCHEDULER_ENABLED o agendador fica ligado e a app sobe', async () => {
+      await expect(
+        boot({ ...production, SCHEDULER_ENABLED: undefined }),
+      ).resolves.toBeUndefined();
+    });
 
     it.each(CLOUDFLARE_TEST_SECRETS)(
       'chave de teste da Cloudflare (%s) → o boot falha citando a variável, sem o valor',

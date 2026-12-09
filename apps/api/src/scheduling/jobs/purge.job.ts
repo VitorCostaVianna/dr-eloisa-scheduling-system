@@ -17,6 +17,6 @@ export class PurgeJob {
 
   @Cron('0 3 * * *', { name: 'purge', timeZone: CLINIC_TIME_ZONE })
   handle(): Promise<void> {
-    return this.runner.run(() => this.purge.run(this.clock.now()));
+    return this.runner.run(this.clock, (now) => this.purge.run(now));
   }
 }

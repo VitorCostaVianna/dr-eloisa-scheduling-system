@@ -2,16 +2,12 @@ import {
   IsEmail,
   IsString,
   IsUUID,
-  length,
   MaxLength,
-  ValidateBy,
   ValidateIf,
 } from 'class-validator';
 import {
   CAPTCHA_TOKEN_MAX,
   EMAIL_MAX,
-  NAME_MAX,
-  NAME_MIN,
   NOTES_MAX,
   type PublicBookingRequest,
 } from '@sistema-agendamento/shared-types';
@@ -20,8 +16,8 @@ import {
   NoControlChars,
   NoControlCharsExceptLineBreaks,
 } from '../../../common/validation/no-control-chars';
-import { normalizeName } from '../../domain/contact-edit';
 import { IsBrPhone } from './is-br-phone.validator';
+import { IsTrimmedName } from './is-trimmed-name.validator';
 
 // Sem professionalId/status/source/durationMinutes: forbidNonWhitelisted devolve 400 (a
 // duração vem do procedimento, RN-14). Campo opcional omitido passa; `null` não.
@@ -36,16 +32,8 @@ export class PublicBookingDto implements PublicBookingRequest {
   @IsUUID()
   serviceId?: string;
 
-  // RN-11: o limite vale após o trim. Só mede; quem normaliza é o caso de uso (ADR 030).
   @IsString()
-  @ValidateBy({
-    name: 'trimmedLength',
-    validator: {
-      validate: (value: unknown) =>
-        typeof value === 'string' &&
-        length(normalizeName(value), NAME_MIN, NAME_MAX),
-    },
-  })
+  @IsTrimmedName()
   @NoControlChars()
   name: string;
 

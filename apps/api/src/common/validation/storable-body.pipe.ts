@@ -10,6 +10,21 @@ export function AllowsUnstorableText(): ClassDecorator {
     Reflect.defineMetadata(ALLOW_UNSTORABLE_TEXT, true, target);
 }
 
+// O class-transformer é recursivo: um corpo aninhado demais estoura a pilha e vira 500.
+const MAX_DEPTH = 32;
+
+/** O contêiner da raiz é o nível 1. */
+function exceedsMaxDepth(value: unknown): boolean {
+  const pending: [unknown, number][] = [[value, 1]];
+  while (pending.length > 0) {
+    const [item, depth] = pending.pop()!;
+    if (typeof item !== 'object' || item === null) continue;
+    if (depth > MAX_DEPTH) return true;
+    for (const child of Object.values(item)) pending.push([child, depth + 1]);
+  }
+  return false;
+}
+
 // Pilha explícita: um corpo muito aninhado não pode estourar a recursão.
 function containsUnstorableText(value: unknown): boolean {
   const pending = [value];
@@ -27,9 +42,14 @@ function containsUnstorableText(value: unknown): boolean {
 /** Roda antes do ValidationPipe, em todo corpo. Só nomes de campo no erro, nunca valores. */
 export class StorableBodyPipe implements PipeTransform {
   transform(value: unknown, metadata: ArgumentMetadata): unknown {
-    if (metadata.type !== 'body' || !containsUnstorableText(value)) {
-      return value;
+    if (metadata.type !== 'body') return value;
+    // Antes da exceção por DTO: a profundidade vale para todo corpo.
+    if (exceedsMaxDepth(value)) {
+      throw new DomainError('VALIDATION_FAILED', {
+        fields: [metadata.data ?? 'body'],
+      });
     }
+    if (!containsUnstorableText(value)) return value;
     const type: object | undefined = metadata.metatype;
     if (type && Reflect.getMetadata(ALLOW_UNSTORABLE_TEXT, type)) return value;
 

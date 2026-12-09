@@ -16,6 +16,6 @@ export class ReminderJob {
 
   @Cron('*/15 * * * *', { name: 'reminder-planner' })
   handle(): Promise<void> {
-    return this.runner.run(() => this.planner.run(this.clock.now()));
+    return this.runner.run(this.clock, (now) => this.planner.run(now));
   }
 }

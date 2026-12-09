@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import type { Clock } from '../time/clock';
 
 // Memória do processo (arquitetura §11): zera no restart.
 const lastRuns = new Map<string, string>();
@@ -21,14 +22,14 @@ export class JobRunner {
   }
 
   /** Não rejeita: a falha vira log e a próxima execução tenta de novo. */
-  async run(work: () => Promise<object>): Promise<void> {
+  async run(clock: Clock, work: (now: Date) => Promise<object>): Promise<void> {
     if (this.running) return;
     this.running = true;
     const startedAt = performance.now();
     const durationMs = () => Math.round(performance.now() - startedAt);
     try {
-      const counts = await work();
-      lastRuns.set(this.job, new Date().toISOString());
+      const counts = await work(clock.now());
+      lastRuns.set(this.job, clock.now().toISOString());
       this.logger.log({
         event: 'job.finished',
         job: this.job,

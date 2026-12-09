@@ -16,6 +16,6 @@ export class DispatchJob {
 
   @Cron('* * * * *', { name: 'notification-dispatch' })
   handle(): Promise<void> {
-    return this.runner.run(() => this.dispatcher.run(this.clock.now()));
+    return this.runner.run(this.clock, (now) => this.dispatcher.run(now));
   }
 }

@@ -93,8 +93,9 @@ import { PrismaAppointmentReader } from './infra/prisma-appointment-reader';
     { provide: APPOINTMENT_READER, useClass: PrismaAppointmentReader },
     {
       provide: CAPTCHA_VERIFIER,
+      // `trim`: um `\r` de .env editado no Windows recusaria todo pedido.
       useFactory: () =>
-        new TurnstileVerifier(process.env.TURNSTILE_SECRET_KEY ?? ''),
+        new TurnstileVerifier(process.env.TURNSTILE_SECRET_KEY?.trim() ?? ''),
     },
   ],
   exports: [ProfessionalContextService, APPOINTMENT_READER],

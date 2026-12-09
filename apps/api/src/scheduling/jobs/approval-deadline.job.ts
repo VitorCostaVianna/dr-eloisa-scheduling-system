@@ -16,6 +16,6 @@ export class ApprovalDeadlineJob {
 
   @Cron('*/5 * * * *', { name: 'approval-deadline' })
   handle(): Promise<void> {
-    return this.runner.run(() => this.sweeper.run(this.clock.now()));
+    return this.runner.run(this.clock, (now) => this.sweeper.run(now));
   }
 }
