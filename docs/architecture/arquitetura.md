@@ -156,6 +156,7 @@ apps/api/src/
       json-only.middleware.ts     # CSRF por Content-Type (spec 10.1)
     scheduler/
       scheduler-imports.ts        # ScheduleModule só se SCHEDULER_ENABLED !== 'false' (2.9)
+      job-runner.ts               # flag running + log do desfecho (2.9), usado pelos dois módulos
     validation/                   # NoControlChars, IsLocalDate (ano 1..9998), IsIsoInstant, assertLocalRange(from, to, maxDays),
                                   #   StorableBodyPipe (ADR 039)
   scheduling/
@@ -190,9 +191,9 @@ apps/api/src/
       patient-cancellation.service.ts  # lookup, T5, T5b, T10
       approval-deadline.sweeper.ts     # T6, T8
       appointment-purge.service.ts     # T14
-      appointment-reader.service.ts    # implementa contracts/appointment-reader.ts
       professional-context.service.ts  # User -> Professional (spec 7)
     infra/
+      prisma-appointment-reader.ts    # implementa contracts/appointment-reader.ts
       appointment.repository.ts, schedule.repository.ts, patient.repository.ts,
       procedure.repository.ts, holiday-override.repository.ts
       appointment-read.repository.ts  # leitura mínima da fatia 1 (calendário/disponibilidade); a fatia 2 decide se vira a porta AppointmentReader (ADR-C 8) ou é absorvido por appointment.repository.ts
@@ -203,7 +204,6 @@ apps/api/src/
       dto/                        # class-validator (ADR 013)
       presenters/                 # nunca devolver linha do Prisma
     jobs/
-      job-runner.ts               # flag running + log do desfecho (2.9)
       approval-deadline.job.ts    # a cada 5 min
       purge.job.ts                # diário 03:00 local
   notifications/
@@ -217,6 +217,7 @@ apps/api/src/
     application/
       appointment-events.listener.ts
       reminder-planner.service.ts
+      check-reminder-due.ts       # RN-63 com o estado atual (planejar e enviar)
       notification-dispatcher.service.ts
     infra/
       email-sender.ts             # porta EmailSender (spec 9.6)
@@ -608,7 +609,7 @@ sequenceDiagram
 - **Lembrete (RN-63)** no `reminder-planner`. `scheduleEmailAfterDue` é uma consulta à
   própria `Notification` pelo índice `(appointmentId, kind, createdAt)`: existe
   `confirmed`/`direct_booking`/`rescheduled` com `createdAt ≥ dueAt` e status `PENDING` ou
-  `SENT`? Um `FAILED` não conta (CA-4.18). Por isso `Notification.createdAt` é gravado com o
+  `SENT`? Um `FAILED` não conta (CA-4.18). Linha descartada sem envio (`SKIPPED_STALE`) também não. Por isso `Notification.createdAt` é gravado com o
   `Clock`, nunca com o default do banco. `confirmedAt` não participa (spec 6.4).
 - **Reserva (lease):**
   `UPDATE "Notification" SET "nextAttemptAt" = $now + interval '5 minutes', attempts = attempts + 1 WHERE id IN (SELECT id FROM "Notification" WHERE status = 'PENDING' AND "nextAttemptAt" <= $now ORDER BY "nextAttemptAt" LIMIT 20 FOR UPDATE SKIP LOCKED) RETURNING id`
@@ -620,7 +621,8 @@ sequenceDiagram
   header `Idempotency-Key`), mandar `Notification.id`.
 - **Revalidação no envio:** o `reminder` só sai se `isReminderDue` continuar verdadeiro e o
   `startAt` ainda bater com a chave. Senão a linha vira `SENT` com
-  `lastError = 'SKIPPED_STALE'`. Agendamento expurgado: a linha some junto (cascade).
+  `lastError = 'SKIPPED_STALE'`. Agendamento expurgado: a linha some junto (cascade). O mesmo
+  descarte vale para qualquer e-mail de paciente cujo agendamento ficou sem `contactEmail`.
 - **Porta `EmailSender`** (spec 9.6, CA-4.20):
   `send({ to, subject, text, html, replyTo, idempotencyKey })`. Falha ou 10 s sem resposta
   rejeitam com `EmailSendError(status | null)`, sem dado do e-mail.

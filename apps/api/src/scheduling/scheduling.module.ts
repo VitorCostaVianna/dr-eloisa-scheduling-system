@@ -42,6 +42,8 @@ import { ApprovalDeadlineSweeper } from './application/approval-deadline.sweeper
 import { AppointmentPurgeService } from './application/appointment-purge.service';
 import { ApprovalDeadlineJob } from './jobs/approval-deadline.job';
 import { PurgeJob } from './jobs/purge.job';
+import { APPOINTMENT_READER } from './contracts/appointment-reader';
+import { PrismaAppointmentReader } from './infra/prisma-appointment-reader';
 
 @Module({
   controllers: [
@@ -88,12 +90,13 @@ import { PurgeJob } from './jobs/purge.job';
     AppointmentPurgeService,
     ApprovalDeadlineJob,
     PurgeJob,
+    { provide: APPOINTMENT_READER, useClass: PrismaAppointmentReader },
     {
       provide: CAPTCHA_VERIFIER,
       useFactory: () =>
         new TurnstileVerifier(process.env.TURNSTILE_SECRET_KEY ?? ''),
     },
   ],
-  exports: [ProfessionalContextService],
+  exports: [ProfessionalContextService, APPOINTMENT_READER],
 })
 export class SchedulingModule {}

@@ -247,7 +247,7 @@ com a forma **real** do erro (ADR 007).
    - `@Cron(expr, { name })` (o horário local só via `timeZone: CLINIC_TIME_ZONE`, como no
      expurgo);
    - `handle()` = `new JobRunner(<nome>).run(() => service.run(this.clock.now()))`
-     (`job-runner.ts`: flag `running`, `job.finished` com contagens, `job.failed` só com o
+     (`common/scheduler/job-runner.ts`: flag `running`, `job.finished` com contagens, `job.failed` só com o
      nome do erro);
    - atualiza o último run (a partir da fatia 4, no `JobRunner`).
 4. `ScheduleModule.forRoot()` só se `SCHEDULER_ENABLED !== 'false'`.

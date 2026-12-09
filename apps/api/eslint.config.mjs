@@ -4,6 +4,27 @@ import eslintPluginPrettierRecommended from 'eslint-plugin-prettier/recommended'
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+// Só o helper de fuso importa luxon (guia §7.1).
+const LUXON = {
+  name: 'luxon',
+  message: 'Use common/time/clinic-time.ts: único importador de luxon.',
+};
+
+// Notificações só conhecem o contrato do agendamento (arquitetura §2.4). Repete o luxon:
+// a última configuração da regra substitui as anteriores.
+const onlyContracts = (allowed) => [
+  'error',
+  {
+    paths: [LUXON],
+    patterns: [
+      {
+        regex: `/scheduling/(?!${allowed})`,
+        message: 'notifications/** só importa de scheduling/contracts/**.',
+      },
+    ],
+  },
+];
+
 export default tseslint.config(
   {
     ignores: ['eslint.config.mjs'],
@@ -45,22 +66,23 @@ export default tseslint.config(
     },
   },
   {
-    // Só o helper de fuso importa luxon (guia §7.1).
     files: ['**/*.ts'],
     ignores: ['src/common/time/clinic-time.ts'],
     rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          paths: [
-            {
-              name: 'luxon',
-              message:
-                'Use common/time/clinic-time.ts: único importador de luxon.',
-            },
-          ],
-        },
-      ],
+      'no-restricted-imports': ['error', { paths: [LUXON] }],
+    },
+  },
+  {
+    files: ['src/notifications/**/*.ts'],
+    rules: { 'no-restricted-imports': onlyContracts('contracts/') },
+  },
+  {
+    // Para importar o SchedulingModule, que exporta o AppointmentReader.
+    files: ['src/notifications/notifications.module.ts'],
+    rules: {
+      'no-restricted-imports': onlyContracts(
+        'contracts/|scheduling\\.module$',
+      ),
     },
   },
 );

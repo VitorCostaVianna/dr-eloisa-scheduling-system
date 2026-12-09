@@ -4,6 +4,7 @@ import {
   isReminderDue,
   reminderDueAt,
   type ReminderDueInput,
+  reminderDedupeKey,
 } from './reminder-schedule';
 
 const due = (start: string) =>
@@ -151,6 +152,14 @@ describe('[RN-63] lembrete com recuperação e sem repetição', () => {
   it('[CA-4.18] confirmação FAILED não impede o lembrete', () => {
     expect(isDue('2026-11-10 10:00', { scheduleEmailAfterDue: false })).toBe(
       true,
+    );
+  });
+});
+
+describe('chave do lembrete (arquitetura §2.10)', () => {
+  it('é reminder:{agendamento}:{início em ISO UTC}', () => {
+    expect(reminderDedupeKey('abc', clinicInstant('2026-11-10 14:00'))).toBe(
+      'reminder:abc:2026-11-10T17:00:00.000Z',
     );
   });
 });

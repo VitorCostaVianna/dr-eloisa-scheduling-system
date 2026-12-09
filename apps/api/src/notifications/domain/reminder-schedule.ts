@@ -43,3 +43,11 @@ export function isReminderDue(
     input.now < input.startAt
   );
 }
+
+/** Um lembrete por agendamento e horário: remarcar gera chave nova. */
+export function reminderDedupeKey(
+  appointmentId: string,
+  startAt: Date,
+): string {
+  return `reminder:${appointmentId}:${startAt.toISOString()}`;
+}

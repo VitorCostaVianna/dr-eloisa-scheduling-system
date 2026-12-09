@@ -3,7 +3,7 @@ import { Cron } from '@nestjs/schedule';
 import { CLOCK, type Clock } from '../../common/time/clock';
 import { CLINIC_TIME_ZONE } from '../../common/time/clinic-time';
 import { AppointmentPurgeService } from '../application/appointment-purge.service';
-import { JobRunner } from './job-runner';
+import { JobRunner } from '../../common/scheduler/job-runner';
 
 /** Diário às 03:00 da clínica (arquitetura §2.9). */
 @Injectable()

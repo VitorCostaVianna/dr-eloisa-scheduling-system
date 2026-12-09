@@ -19,6 +19,8 @@ export type EmailConfig = CommonEmailConfig &
     | { sender: 'fake' }
   );
 
+export const EMAIL_CONFIG = Symbol('EMAIL_CONFIG');
+
 // Fail-closed: com valor de exemplo o e-mail sairia (ou o link apontaria) para o nada.
 const REQUIRED_IN_PRODUCTION = [
   'MAIL_FROM',

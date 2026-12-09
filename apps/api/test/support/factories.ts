@@ -84,6 +84,8 @@ export async function makeAppointment(
     notes?: string | null;
     cancellationToken?: string | null;
     idempotencyKey?: string | null;
+    rejectionMessage?: string | null;
+    suggestedStartAt?: Date | null;
   },
 ): Promise<{ id: string }> {
   const patientId = p.patientId ?? (await makePatient(prisma)).id;
@@ -104,6 +106,8 @@ export async function makeAppointment(
       notes: p.notes ?? null,
       cancellationToken: p.cancellationToken ?? null,
       idempotencyKey: p.idempotencyKey ?? null,
+      rejectionMessage: p.rejectionMessage ?? null,
+      suggestedStartAt: p.suggestedStartAt ?? null,
     },
     select: { id: true },
   });
@@ -158,17 +162,26 @@ export async function makeAppointmentEvent(
 
 export async function makeNotification(
   prisma: PrismaClient,
-  p: { appointmentId: string; nextAttemptAt: Date; kind?: string },
+  p: {
+    appointmentId: string;
+    nextAttemptAt: Date;
+    kind?: string;
+    dedupeKey?: string;
+    status?: 'PENDING' | 'SENT' | 'FAILED';
+    attempts?: number;
+    createdAt?: Date;
+  },
 ): Promise<{ id: string }> {
   const kind = p.kind ?? 'request_received';
   return prisma.notification.create({
     data: {
       appointmentId: p.appointmentId,
       kind,
-      dedupeKey: `${kind}:${p.appointmentId}`,
-      status: 'PENDING',
+      dedupeKey: p.dedupeKey ?? `${kind}:${p.appointmentId}`,
+      status: p.status ?? 'PENDING',
+      attempts: p.attempts ?? 0,
       nextAttemptAt: p.nextAttemptAt,
-      createdAt: p.nextAttemptAt,
+      createdAt: p.createdAt ?? p.nextAttemptAt,
     },
     select: { id: true },
   });
