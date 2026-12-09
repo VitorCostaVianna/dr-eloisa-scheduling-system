@@ -16,9 +16,16 @@ function appImports(schedulerEnabled: string): string[] {
 
 describe('AppModule × SCHEDULER_ENABLED', () => {
   const original = process.env.SCHEDULER_ENABLED;
+  const originalJwtSecret = process.env.JWT_SECRET;
+  // O AuthModule exige o segredo já na carga; o job de unit do CI não tem `.env`.
+  beforeAll(() => {
+    process.env.JWT_SECRET ||= 'segredo-so-para-carregar-o-modulo';
+  });
   afterAll(() => {
     if (original === undefined) delete process.env.SCHEDULER_ENABLED;
     else process.env.SCHEDULER_ENABLED = original;
+    if (originalJwtSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = originalJwtSecret;
   });
 
   it('com "false" não importa o ScheduleModule', () => {
