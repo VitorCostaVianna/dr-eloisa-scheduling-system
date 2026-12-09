@@ -4,6 +4,9 @@ import { loadApiTestEnv } from './e2e/support/db';
 const apiEnv = loadApiTestEnv();
 const API_PORT = 3001;
 const WEB_PORT = 3000;
+// Chaves de teste públicas da Cloudflare (sempre passam); nunca as reais (repositório público).
+const TURNSTILE_TEST_SITE_KEY = '1x00000000000000000000AA';
+const TURNSTILE_TEST_SECRET_KEY = '1x0000000000000000000000000000000AA';
 
 export default defineConfig({
   testDir: './e2e',
@@ -33,6 +36,7 @@ export default defineConfig({
         ...apiEnv,
         PORT: String(API_PORT),
         SCHEDULER_ENABLED: 'false',
+        TURNSTILE_SECRET_KEY: TURNSTILE_TEST_SECRET_KEY,
         CORS_ORIGIN: `http://localhost:${WEB_PORT}`,
         TZ: 'UTC',
       },
@@ -42,7 +46,11 @@ export default defineConfig({
       url: `http://localhost:${WEB_PORT}`,
       timeout: 300_000,
       reuseExistingServer: false,
-      env: { NEXT_PUBLIC_API_URL: `http://localhost:${API_PORT}`, PORT: String(WEB_PORT) },
+      env: {
+        NEXT_PUBLIC_API_URL: `http://localhost:${API_PORT}`,
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: TURNSTILE_TEST_SITE_KEY,
+        PORT: String(WEB_PORT),
+      },
     },
   ],
 });

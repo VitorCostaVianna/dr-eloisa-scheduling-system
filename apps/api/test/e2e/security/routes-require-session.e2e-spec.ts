@@ -41,6 +41,9 @@ describe('[Segurança] nega por padrão (spec 10.1)', () => {
     'POST /auth/refresh',
     'GET /public/procedures',
     'GET /public/availability',
+    'POST /public/appointments',
+    'POST /public/cancellation/lookup',
+    'POST /public/cancellation/confirm',
   ];
 
   // Rotas autenticadas que existem hoje; garante que a varredura não passa vazia.
@@ -55,6 +58,12 @@ describe('[Segurança] nega por padrão (spec 10.1)', () => {
     'POST /appointments/:id/complete',
     'POST /appointments/:id/no-show',
     'GET /appointments/:id',
+    'GET /appointments/pending',
+    'GET /appointments/pending/count',
+    'POST /appointments/:id/approve',
+    'POST /appointments/:id/reject',
+    'POST /appointments/reject-batch',
+    'PATCH /patients/:id',
     'GET /blocks',
     'POST /blocks',
     'POST /blocks/preview',

@@ -1,4 +1,4 @@
-// Códigos das fatias 1 e 2; as fatias seguintes acrescentam (arquitetura §2.5).
+// Códigos das fatias 1 a 3; as fatias seguintes acrescentam (arquitetura §2.5).
 export type ErrorCode =
   | 'VALIDATION_FAILED'
   | 'NOT_FOUND'
@@ -15,7 +15,12 @@ export type ErrorCode =
   | 'ALREADY_STARTED'
   | 'OUTCOME_TOO_EARLY'
   | 'INVALID_KEEP_IDS'
-  | 'BLOCK_TOO_MANY_AFFECTED';
+  | 'BLOCK_TOO_MANY_AFFECTED'
+  | 'SLOT_UNAVAILABLE'
+  | 'BOOKING_NOT_ALLOWED'
+  | 'INVALID_LINK'
+  | 'APPROVAL_EXPIRED'
+  | 'CAPTCHA_FAILED';
 
 export interface ApiErrorBody {
   statusCode: number;

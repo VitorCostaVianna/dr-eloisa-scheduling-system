@@ -1,10 +1,12 @@
 import type {
   AppointmentDto,
+  ApproveRequest,
   AppointmentStatusName,
   CancelAppointmentRequest,
   ConflictDto,
   EditContactRequest,
   ErrorCode,
+  RejectRequest,
   RescheduleAppointmentRequest,
 } from '@sistema-agendamento/shared-types';
 import { apiFetch } from '@/lib/api-client';
@@ -26,6 +28,8 @@ export type AppointmentActionRequest =
   | { kind: 'RESCHEDULE'; body: RescheduleAppointmentRequest } // PATCH /appointments/:id/schedule
   | { kind: 'EDIT_CONTACT'; body: EditContactRequest } // PATCH /appointments/:id/contact
   | { kind: 'CANCEL'; body: CancelAppointmentRequest } // POST /appointments/:id/cancel
+  | { kind: 'APPROVE'; body: ApproveRequest } // POST /appointments/:id/approve
+  | { kind: 'REJECT'; body: RejectRequest } // POST /appointments/:id/reject
   | { kind: 'COMPLETE' } // POST /appointments/:id/complete (corpo vazio)
   | { kind: 'NO_SHOW' }; // POST /appointments/:id/no-show (corpo vazio)
 
@@ -46,15 +50,23 @@ const ROUTES: Record<AppointmentActionRequest['kind'], { method: string; suffix:
   RESCHEDULE: { method: 'PATCH', suffix: 'schedule' },
   EDIT_CONTACT: { method: 'PATCH', suffix: 'contact' },
   CANCEL: { method: 'POST', suffix: 'cancel' },
+  APPROVE: { method: 'POST', suffix: 'approve' },
+  REJECT: { method: 'POST', suffix: 'reject' },
   COMPLETE: { method: 'POST', suffix: 'complete' },
   NO_SHOW: { method: 'POST', suffix: 'no-show' },
 };
 
 /**
- * Códigos que dizem "o agendamento não está mais como a tela mostra" (outra aba agiu, ou o
- * horário de início passou): a tela relê o detalhe em vez de calcular o novo estado.
+ * Códigos que dizem "o agendamento não está mais como a tela mostra" (outra aba agiu, o
+ * horário de início passou ou o prazo do pedido venceu): a tela relê o detalhe em vez de
+ * calcular o novo estado.
  */
-const STALE_STATE_CODES: readonly ErrorCode[] = ['INVALID_STATE', 'ALREADY_STARTED', 'OUTCOME_TOO_EARLY'];
+const STALE_STATE_CODES: readonly ErrorCode[] = [
+  'INVALID_STATE',
+  'ALREADY_STARTED',
+  'OUTCOME_TOO_EARLY',
+  'APPROVAL_EXPIRED',
+];
 
 export function isStaleStateError(code: ErrorCode | undefined): boolean {
   return code !== undefined && STALE_STATE_CODES.includes(code);

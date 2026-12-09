@@ -140,7 +140,7 @@ apps/api/src/
   main.ts                         # configureApp(app) + listen
   app.module.ts                   # + EventEmitterModule, ScheduleModule (condicional), módulos novos
   common/
-    configure-app.ts              # helmet, cookie-parser, CORS, ValidationPipe, trust proxy,
+    configure-app.ts              # helmet, cookie-parser, CORS, StorableBodyPipe + ValidationPipe, trust proxy,
                                   #   filtro de erro, middleware JSON-only — main.ts E testes
     time/
       clinic-time.ts              # ÚNICO lugar que conhece fuso/Luxon (2.12)
@@ -154,7 +154,10 @@ apps/api/src/
       advisory-lock.ts            # lockSchedule(tx, professionalId)
     http/
       json-only.middleware.ts     # CSRF por Content-Type (spec 10.1)
-    validation/                   # IsBrPhone, NoControlChars, IsLocalDate (ano 1..9998), IsIsoInstant, IsMultipleOf, assertLocalRange(from, to, maxDays)
+    scheduler/
+      scheduler-imports.ts        # ScheduleModule só se SCHEDULER_ENABLED !== 'false' (2.9)
+    validation/                   # NoControlChars, IsLocalDate (ano 1..9998), IsIsoInstant, assertLocalRange(from, to, maxDays),
+                                  #   StorableBodyPipe (ADR 039)
   scheduling/
     scheduling.module.ts          # exports: [AppointmentReader]
     contracts/                    # ÚNICA superfície vista por outros módulos
@@ -182,6 +185,8 @@ apps/api/src/
       appointment-preview.service.ts, appointment-detail.service.ts, patient-lookup.service.ts
       calendar.service.ts              # agenda semanal
       public-booking.service.ts        # T1
+      approve-appointment.service.ts, reject-appointment.service.ts   # T3, T4 (e lote)
+      pending-appointments.service.ts, update-patient.service.ts      # lista/contador; RN-15
       patient-cancellation.service.ts  # lookup, T5, T5b, T10
       approval-deadline.sweeper.ts     # T6, T8
       appointment-purge.service.ts     # T14
@@ -198,6 +203,7 @@ apps/api/src/
       dto/                        # class-validator (ADR 013)
       presenters/                 # nunca devolver linha do Prisma
     jobs/
+      job-runner.ts               # flag running + log do desfecho (2.9)
       approval-deadline.job.ts    # a cada 5 min
       purge.job.ts                # diário 03:00 local
   notifications/
@@ -229,7 +235,7 @@ apps/api/src/
 | `application/` | `domain/`, `infra/`, `common/`, `EventEmitter2`, `CLOCK`, `contracts/` | **integração** (Postgres real) | Dona da transação; `const now = this.clock.now()` uma vez por caso de uso; emite eventos **depois** do commit |
 | `infra/` | `@prisma/client`, `common/prisma` | integração | Recebe `tx`; converte erro do Prisma em `DomainError`; sem regra |
 | `http/` | `application/`, `dto/`, `presenters/`, `common/` | **e2e** (supertest) | Valida, tira `professionalId` da sessão, chama um caso de uso, apresenta |
-| `jobs/` | `application/`, `CLOCK` | integração (chama o caso de uso direto) | `@Cron` → `service.run(clock.now())` e nada mais |
+| `jobs/` | `application/`, `CLOCK` | integração (chama o caso de uso direto) | `@Cron` → `service.run(clock.now())`, envolto só pela flag e pelo log (`job-runner.ts`) |
 
 Prisma não é mockado nos testes de `application/`: a correção depende de constraint, lock
 e `UPDATE` condicional, que só existem no Postgres.
@@ -267,13 +273,14 @@ export function pendingOutcome(a: { createdAt; startAt }, now: Date)
   : 'OPEN' | 'APPROVAL_TIMEOUT' | 'EXPIRED';                        // RN-23, RN-25, RN-54 (ver 2.11)
 export function effectiveStatus(a, now): { status; cancelReason? };  // lookup sem efeito colateral
 export function assertCanApprove(a, now): void;                      // RN-26
+export function openRequestStartBound(a, now): { gt: Date };         // o mesmo prazo como limite no WHERE (2.8)
 export function assertCanReschedule(a, newStart, now): void;         // RN-31, RN-35
 export function assertCanEditContact(a, now): void;                  // RN-38
 export function patientCancelPath(a, now): 'T5' | 'T5b' | 'T10' | 'DENIED';  // RN-50, RN-54
 // + assertCanReject, assertCanDentistCancel, assertCanMarkOutcome (T4, T11, T12)
 
 // scheduling/domain/block-impact.ts — RN-43; CA-2.11, 2.12, 2.17
-export function affectedByBlock(block: Interval, occupants, now): string[];  // PENDING/CONFIRMED com startAt > now
+export function affectedByBlock(block: Interval, occupants, now): string[];  // PENDING/CONFIRMED com startAt > now; PENDING vencido fica de fora (CA-3.34)
 export function validateKeepIds(affected: string[], sentAffected: string[], keep: string[])
   : 'OK' | 'STALE' | 'KEEP_NOT_SUBSET';
 
@@ -326,7 +333,7 @@ interface Base {
 // Eventos sem campo próprio são `type X = Base` (e não `interface X extends Base {}`): a regra
 // @typescript-eslint/no-empty-object-type do lint recusa interface vazia.
 export type AppointmentRequested = Base;
-export interface AppointmentConfirmed extends Base { via: 'DIRECT' | 'APPROVAL'; notifyPatient: boolean }
+export interface AppointmentConfirmed extends Base { via: 'DIRECT' | 'APPROVAL'; notifyPatient: boolean } // APPROVAL: false só se o pedido ficou sem e-mail
 export type AppointmentRejected  = Base;            // texto/sugestão lidos no envio
 export interface AppointmentCancelled extends Base {
   reason: 'PATIENT' | 'DENTIST' | 'BLOCK' | 'APPROVAL_TIMEOUT';  // T5b chega como SYSTEM + APPROVAL_TIMEOUT
@@ -362,17 +369,18 @@ Corpo único para todo erro, inclusive o 400 do `ValidationPipe` (via `exception
 
 O front decide por `code` (`apps/web/src/lib/api-errors.ts` → texto pt-BR). A exceção é
 `BOOKING_NOT_ALLOWED`, cuja `message` é a frase da RN-18 com o telefone da clínica
-(`CLINIC_PHONE`) e é exibida como veio.
+(`CLINIC_PHONE`) e é exibida como veio. A API monta essa frase em `errorBody`, lendo a variável
+a cada resposta; sem ela, a frase termina em "por telefone.".
 
 | HTTP | `code` | Quando | `details` | Ref. |
 |---|---|---|---|---|
-| 400 | `VALIDATION_FAILED` | DTO inválido (inclui campo extra como `phone` na edição de contato), intervalo > 31 dias, data inválida, justificativa > 500 | `{ fields: string[] }` (nomes, nunca valores) | RN-11, CA-1.21, CA-2.21, CA-3.3, CA-3.27 |
+| 400 | `VALIDATION_FAILED` | DTO inválido, texto que o banco não grava (ADR 039; inclui campo extra como `phone` na edição de contato), intervalo > 31 dias, data inválida, justificativa > 500 | `{ fields: string[] }` (nomes, nunca valores) | RN-11, CA-1.21, CA-2.21, CA-3.3, CA-3.27 |
 | 401 | (guard) | Sem sessão | — | CA-1.22 |
 | 404 | `NOT_FOUND` | Id inexistente (painel) | — | — |
 | 404 | `INVALID_LINK` | Token inexistente, malformado ou expurgado; mesmo corpo e caminho de código | — | CA-3.20 |
 | 409 | `SLOT_UNAVAILABLE` | **Público**: horário não oferecível por qualquer motivo | nenhum | RN-19, CA-3.5, CA-3.10 |
-| 409 | `APPOINTMENT_OVERLAP` | Exclusion constraint (painel) | `{ conflicts[] }` com nome | RN-33, CA-2.3, CA-2.7, CA-3.26 |
-| 409 | `INVALID_STATE` | `UPDATE` condicional com 0 linhas; agendamento encerrado | `{ currentStatus }` | spec 5, CA-2.14, CA-2.21, CA-3.19 |
+| 409 | `APPOINTMENT_OVERLAP` | Exclusion constraint (painel, inclusive na aprovação) | `{ conflicts[] }` com nome | RN-33, CA-2.3, CA-2.7, CA-3.11, CA-3.26 |
+| 409 | `INVALID_STATE` | `UPDATE` condicional com 0 linhas; agendamento encerrado (painel e `confirm` do link) | `{ currentStatus }` | spec 5, CA-2.14, CA-2.21, CA-3.19 |
 | 409 | `APPROVAL_EXPIRED` | Aprovar, recusar ou editar contato de `PENDING` depois do prazo ou do início | `{ currentStatus }` | RN-26, CA-3.14, CA-3.34 |
 | 409 | `BLOCK_AFFECTED_CHANGED` | `affectedIds` enviado ≠ recalculado | `{ affected[] }` (horário, nome, procedimento, status, `hasEmail`; ADR 037) | RN-43, CA-2.12 |
 | 409 | `PROCEDURE_NAME_TAKEN` | Nome repetido entre ativos | — | RN-40, CA-1.18 |
@@ -382,12 +390,12 @@ O front decide por `code` (`apps/web/src/lib/api-errors.ts` → texto pt-BR). A 
 | 422 | `START_IN_PAST` | Novo início no passado; sugestão de recusa no passado | — | RN-35, RN-21, CA-2.8, CA-3.27 |
 | 422 | `ALREADY_STARTED` | Remarcar, cancelar (dentista) ou editar contato de algo que já começou | — | RN-32, RN-35, RN-38, CA-2.8, CA-2.9, CA-2.21 |
 | 422 | `OUTCOME_TOO_EARLY` | Concluído/faltou antes do início | — | RN-36, CA-2.10 |
-| 422 | `INVALID_DURATION` | Procedimento fora de 30/60/90; ajuste manual fora de passos de 15 ou > 480 | — | RN-05, CA-1.5, CA-1.18 |
-| 422 | `PROCEDURE_INACTIVE` | `serviceId` desativado ou inexistente na criação | — | RN-40 |
+| 422 | `INVALID_DURATION` | Procedimento fora de 30/60/90; ajuste manual (marcação, remarcação, aprovação) fora de passos de 15 ou > 480 | — | RN-05, CA-1.5, CA-1.18 |
+| 422 | `PROCEDURE_INACTIVE` | `serviceId` desativado ou inexistente na criação (inclusive no pedido público) ou na troca ao aprovar; manter o do pedido, mesmo desativado depois, é aceito | — | RN-40 |
 | 422 | `INVALID_KEEP_IDS` | `keepIds ⊄ affectedIds` | — | RN-43, CA-2.12 |
 | 422 | `BLOCK_TOO_MANY_AFFECTED` | bloqueio afeta mais de 200 agendamentos (prévia e confirmação; vem antes de `STALE`) | — | RN-43, CA-2.22 |
 | 422 | `NOT_A_HOLIDAY` | Desbloquear uma data que não é feriado | — | RN-46, CA-1.25 |
-| 422 | `CAPTCHA_FAILED` | Turnstile recusou | — | CA-3.23 |
+| 422 | `CAPTCHA_FAILED` | Turnstile recusou, não respondeu em 5 s ou respondeu algo inesperado (fail-closed) | — | CA-3.23 |
 | 429 | (throttler) | Rate limit | — | CA-3.24 |
 
 Casos de uso lançam `DomainError` (nunca `HttpException`). O filtro global traduz pela
@@ -414,8 +422,11 @@ tabela e loga só 5xx, com `err.name` e sem a `message` do Prisma, que pode cont
   - `CLINIC_TIME_ZONE`.
 
   Uma tabela de exemplos válidos/inválidos roda contra os DTOs (teste da API) e contra os
-  schemas Zod (teste do web).
-- **Token** no DTO de cancelamento: só `@IsString() @MaxLength(256)` (CA-3.20).
+  schemas Zod (teste do web). No pedido público a tabela é
+  `packages/shared-types/fixtures/public-booking-examples.ts`.
+- **Token** no DTO de cancelamento: só `@IsString() @MinLength(1) @MaxLength(256)`, sem validar
+  formato (CA-3.20). No pedido público, `captchaToken` (≤ 2048) e o honeypot `website` (≤ 256)
+  podem vir vazios na borda: quem decide é o caso de uso (RN-17).
 - **Formato no fio:** instantes em ISO UTC; dias de calendário em `YYYY-MM-DD` no fuso da
   clínica (`from`/`to`, bloqueio de dia inteiro, data de desbloqueio) **(ADR-C 2)**.
 
@@ -428,7 +439,9 @@ Vale para `POST /public/appointments` e `POST /appointments` (marcação direta)
    (já existe).
 2. "Mesmo conteúdo" = pedido **normalizado** igual aos campos gravados: `startAt`,
    duração, `serviceId`, telefone E.164, `contactName`, `contactEmail`, `notes`. Não
-   precisa de coluna nova.
+   precisa de coluna nova. No pedido **público** a duração não entra (o cliente não a
+   envia, e a repetição devolve o original mesmo que o procedimento tenha mudado, CA-3.6), e
+   só um agendamento `source = PUBLIC` é devolvido: chave de marcação direta → 422.
    - Igual → mesma resposta (mesmo `id` e token), sem evento, sem e-mail.
    - Diferente → 422 `IDEMPOTENCY_KEY_REUSED`.
 3. A ordem no fluxo público é a da RN-17: honeypot → chave → captcha → transação.
@@ -448,25 +461,31 @@ Vale para `POST /public/appointments` e `POST /appointments` (marcação direta)
 | Garantia | Mecanismo | Onde |
 |---|---|---|
 | Nunca sobrepor ocupantes (RN-33) | Exclusion constraint com o predicado da spec 6.3 | Banco; mapeada em `infra/` por `isOverlapViolation(err)`: `constructor.name === 'PrismaClientUnknownRequestError'` e `message` com `no_overlapping_appointments` (ADR 007) |
-| Regras que a constraint não vê: bloqueio, desbloqueio, horário semanal, paciente apagado pelo expurgo (spec 9.2) | `SELECT pg_advisory_xact_lock(hashtextextended('schedule:' \|\| $1, 0))` como **primeira** instrução da transação | `lockSchedule(tx, professionalId)` em: T1, marcação direta (T2), remarcação (T9, ADR 025 emenda), criar bloqueio (com RN-43), **desfazer** desbloqueio, editar horário semanal, expurgo (T14) |
+| Regras que a constraint não vê: bloqueio, desbloqueio, horário semanal, paciente apagado pelo expurgo (spec 9.2) | `SELECT pg_advisory_xact_lock(hashtextextended('schedule:' \|\| $1, 0))` como **primeira** instrução da transação | `lockSchedule(tx, professionalId)` em: T1, marcação direta (T2), aprovação (T3, ADR 025 emenda), remarcação (T9, ADR 025 emenda), criar bloqueio (com RN-43), **desfazer** desbloqueio, editar horário semanal, expurgo (T14) |
 | Limite por telefone (RN-18) | Contagem dentro da transação de T1, depois do lock | `public-booking.service` |
 | Transições job × dentista × paciente | `updateMany({ where: { id, status, <guarda de tempo> } })` + `count === 1`; 0 → relê e lança `INVALID_STATE`/`APPROVAL_EXPIRED` | `appointment.repository`. Com mais de um status em `from`, o `updateMany` roda **um status por vez, na ordem de `from`**, e o `fromStatus` do evento é o que casou; `from` deve vir na ordem do ciclo de vida (ex.: `[PENDING, CONFIRMED]`), senão uma transição concorrente pode devolver `ok: false` com `current.status` dentro de `from` |
-| Remarcação (T9) × remarcação, marcação e bloqueio | `lockSchedule` como primeira instrução, depois lock de linha `SELECT … FOR UPDATE` (`tx.$queryRaw` tagged); o "antes" do evento vem da leitura feita depois dos locks. Evita o deadlock `40P01` entre escritores que mexem em mais de um intervalo | `reschedule-appointment.service`, `appointment.repository.lockById` |
-| Limitação teórica (não reproduzida) | Editar contato e concluído/falta não pegam o `lockSchedule`; se o `UPDATE` deles fizer o Postgres reconferir a constraint de sobreposição, ainda pode haver `40P01` (500, nada gravado) contra uma remarcação para o mesmo intervalo | reavaliar antes do go-live público |
+| Remarcação (T9) e aprovação (T3) × remarcação, aprovação, marcação e bloqueio | `lockSchedule` como primeira instrução, depois lock de linha `SELECT … FOR UPDATE` (`tx.$queryRaw` tagged); o "antes" do evento vem da leitura feita depois dos locks. Evita o deadlock `40P01` entre escritores que mexem em mais de um intervalo | `reschedule-appointment.service`, `approve-appointment.service`, `appointment.repository.lockById` |
+| Limitação teórica (não reproduzida) | Editar contato e concluído/falta não pegam o `lockSchedule`; se o `UPDATE` deles fizer o Postgres reconferir a constraint de sobreposição (o intervalo não muda), ainda pode haver `40P01` (500, nada gravado) contra uma marcação ou remarcação simultânea no mesmo intervalo | reavaliar antes do go-live público |
 | Ordem da trilha de auditoria | `AppointmentEvent.seq` (sequência do banco, ADR 038) ordena a trilha; `createdAt` é a hora de início da transação e não serve para ordenar | schema |
-| T5b × T6 com o mesmo resultado (RN-54) | As duas chamam a mesma função de repositório `cancelForApprovalTimeout(tx, id, now)` | `patient-cancellation.service`, `approval-deadline.sweeper` |
+| T5b × T6 com o mesmo resultado (RN-54) | As duas chamam a mesma função de repositório `cancelForApprovalTimeout(tx, id, now)`, que devolve `{ auditEventId }` ou `null` (não é mais um pendente vencido; nada gravado) e não emite evento. Se o `confirm` perde para o job e a linha está `CANCELLED`/`APPROVAL_TIMEOUT`, responde 200 com esse desfecho, sem segundo evento | `patient-cancellation.service`, `approval-deadline.sweeper` |
+| Cancelamento pelo link (T5, T5b, T10) × dentista, job e outro clique | Sem `lockSchedule` nem `FOR UPDATE`: cancelar não muda intervalo e mexe numa linha só; o `UPDATE` condicional decide. T5/T10 também exigem no `WHERE` o `cancellationToken` usado (link rotacionado no meio do caminho → 404 `INVALID_LINK`). Perdeu a corrida → relê pelo token e responde 409 `INVALID_STATE` (inclusive T5 que perdeu para a aprovação: o novo clique é um T10) | `patient-cancellation.service`, `appointment.repository.cancelByPatient` |
 | Um `AppointmentEvent` por transição (CA-3.17) | `INSERT` só com `count === 1`, na mesma transação | repositório |
 | Um e-mail por transição/lembrete | `Notification.dedupeKey @unique` + `createMany({ skipDuplicates: true })` | `notifications/infra` |
 
 Detalhes:
 
-- Aprovar, recusar, cancelar, concluído/falta e editar contato **não** pegam o `lockSchedule`
-  (editar contato usa lock de linha `FOR UPDATE`, `lockById`): não leem
+- Recusar, cancelar, concluído/falta e editar contato **não** pegam o `lockSchedule`
+  (recusar e editar contato usam lock de linha `FOR UPDATE`, `lockById`): não leem
   bloqueio/feriado (encaixe, RN-34) e não apagam nem criam `Patient`. Criar desbloqueio
   também não pega, porque só abre horário.
 - Nenhum I/O externo dentro da transação: o captcha é verificado antes.
 - `$transaction` interativa com `timeout`/`maxWait` explícitos (o padrão é 5 s/2 s) e
   `READ COMMITTED`.
+- Aprovar, recusar e editar contato de `PENDING` fazem `lockById` antes da leitura que
+  alimenta a guarda; o limite do `WHERE` sai de `openRequestStartBound`.
+- **Lista e contador de pedidos:** o prazo compara `createdAt` com `startAt`, o que o `WHERE`
+  do Prisma não expressa. O repositório pré-filtra `PENDING` com `startAt > now` e aplica
+  `pendingOutcome` em memória.
 - **Guarda de tempo no `WHERE`, com `now` da aplicação; nunca o `now()` do Postgres.**
   - Aprovar pedido normal: `status: 'PENDING', startAt: { gt: now + 24h }`.
   - Aprovar pedido em cima da hora: `status: 'PENDING', startAt: { gt: now }`.
@@ -487,10 +506,11 @@ Detalhes:
   5. cancela os não mantidos com `updateMany` condicional (T7) e grava os
      `AppointmentEvent`;
   6. commit, depois emite os `appointment.cancelled`.
-- **Edição de contato (T13):** `updateMany({ where: { id, status: 'CONFIRMED', startAt: { gt: now } }, data: { contactName, contactEmail, notes, cancellationToken } })`
-  depois de `lockById` (lock de linha `FOR UPDATE`, RN-52). Nesta fatia `status` é só
-  `CONFIRMED`; `PENDING`/`APPROVAL_EXPIRED` chegam na fatia 3 (guarda de prazo RN-26). Token calculado por `tokenEffect`: `GENERATE`/`ROTATE` geram um novo, `CLEAR` grava
-  `null`.
+- **Edição de contato (T13):** `updateMany({ where: { id, status, <guarda de tempo> }, data: { contactName, contactEmail, notes, cancellationToken } })`
+  depois de `lockById` (lock de linha `FOR UPDATE`, RN-52). `status` é o lido sob o lock e não
+  muda: `CONFIRMED` com `startAt > now`, ou `PENDING` dentro do prazo
+  (`openRequestStartBound`; vencido → 409 `APPROVAL_EXPIRED`, RN-26). Token calculado por
+  `tokenEffect`: `GENERATE`/`ROTATE` geram um novo, `CLEAR` grava `null`.
 - **Expurgo (T14)** em uma transação:
   1. `lockSchedule`;
   2. `DELETE` dos `Appointment` com status em `PURGEABLE_STATUSES` e `closedAt ≤ now − 7d`,
@@ -498,9 +518,17 @@ Detalhes:
   3. os `AppointmentEvent` e `Notification` somem por `ON DELETE CASCADE`;
   4. `DELETE FROM "Patient" WHERE id = ANY($ids) AND NOT EXISTS (SELECT 1 FROM "Appointment" WHERE "patientId" = "Patient".id)`.
 
+  O `DELETE` filtra também por `professionalId`; os dois são SQL com template tag, e o
+  corte vai como texto ISO convertido por `::timestamptz` (não depende do fuso da sessão).
+  `timeout` de 30 s: um acumulado (primeira rodada, dias parados) que estourasse desfaria
+  tudo e se repetiria todo dia.
+
   Como T1 e T2 pegam o mesmo lock, um pedido novo do mesmo telefone nunca reaproveita um
   paciente que está sendo apagado (CA-3.30). O `RESTRICT` de `Appointment.patientId` é a
   rede de segurança.
+- **Job de prazo (T6, T8)** não pega o `lockSchedule` nem `FOR UPDATE`: encerrar não aumenta a
+  ocupação e cada transação trava uma linha só, então não fecha ciclo com pedido, aprovação,
+  link, remarcação ou bloqueio. O `UPDATE` condicional decide; quem perde não conta nem emite.
 - A troca de dois horários continua fora da v1 (spec 9.2).
 
 <a id="2-9-jobs"></a>
@@ -527,7 +555,10 @@ um teste descartável de import antes de instalar.
 - Mais de uma instância: correto por construção, só repete trabalho (spec 9.3).
 - Todo job loga `job.finished` com `job`, `durationMs` e contagens (`cancelled`,
   `expired`, `purgedAppointments`, `purgedPatients`, `planned`, `sent`, `failed`), sem PII.
-  O último run fica em memória para o `/ops/status`.
+  O último run fica em memória para o `/ops/status` (fatia 4, junto com a rota).
+- Execução que falha loga `job.failed` (`job`, `durationMs`, `error` = só o nome do erro), sem
+  `job.finished`, e não propaga: a próxima rodada tenta de novo. No job de prazo, a falha de
+  uma linha loga `job.row_failed` (`appointmentId`, nome do erro) e conta em `failed`.
 
 <a id="2-10-email"></a>
 ### 2.10 E-mail: porta, outbox, retentativa, templates **(ADR-C 7)**
@@ -681,13 +712,13 @@ apps/web/src/app/
   layout.tsx                      # lang="pt-BR", metadata da clínica (dívida da fatia 1)
   (public)/
     layout.tsx                    # cabeçalho/rodapé da clínica
-    page.tsx                      # "/" (página de entrada do agendamento)
+    page.tsx                      # "/" redireciona para /agendar
     agendar/page.tsx              # Server: procedimentos + <BookingWidget/> (client)
     cancelar/page.tsx             # estático; <CancelByLink/> lê o token de location.hash
     privacidade/page.tsx          # aviso de privacidade (portão de go-live)
   login/page.tsx                  # existe; ganha ?next= validado (CA-4.1, fatia 4)
   dashboard/                      # proxy.ts (matcher /dashboard/:path*)
-    layout.tsx                    # getCurrentUser() + contador de pendentes (CA-3.22)
+    layout.tsx                    # getCurrentUser(); o contador de pendentes (CA-3.22) é lido pelo menu, no navegador
     page.tsx                      # redirect para /dashboard/agenda
     agenda/page.tsx               # semana (?semana=YYYY-MM-DD); desbloquear feriado no cabeçalho do dia
     pedidos/page.tsx              # pendentes, prazo, recusa em lote (fatia 3)
@@ -703,6 +734,8 @@ apps/web/src/app/
 - **Link de cancelamento `/cancelar#{token}`** (spec 10.4) **(ADR-C 11)**.
 - `headers()` no `next.config.ts`: `Referrer-Policy: no-referrer` em `/cancelar` e
   `/agendar` (CA-3.21).
+- Fragmento vazio ou com mais de 256 caracteres: `CancelByLink` mostra "link inválido" sem
+  chamar a API (o DTO responderia 400, e a CA-3.20 quer um único resultado para link malformado).
 
 <a id="3-2-server-client"></a>
 ### 3.2 Server vs. Client Components
@@ -711,7 +744,7 @@ apps/web/src/app/
 |---|---|---|
 | `/agendar` | Página, textos, procedimentos (SEO, ADR 004), `await connection()` | `BookingWidget` (procedimento → dias → horários → formulário → sucesso com link), `TurnstileWidget` |
 | `/cancelar` | Casca estática | `CancelByLink` (lookup → botão → confirm; mensagem de RN-54) |
-| `/dashboard/layout` | Usuário + contador de pendentes | Navegação |
+| `/dashboard/layout` | Usuário (429 não desloga) | Navegação + contador de pendentes, lido no navegador |
 | `/dashboard/agenda` | `GET /calendar` da semana | `WeekView`; diálogos de marcar, remarcar/redimensionar, editar contato, cancelar, aprovar, recusar (justificativa + sugestão), desbloquear feriado |
 | `/dashboard/pedidos` | Pendentes | Seleção múltipla + recusa em lote; aprovar com ajuste; aviso de divergência (RN-15) |
 | `/dashboard/bloqueios` | Bloqueios + feriados do ano | Formulário de bloqueio com prévia e "manter" (RN-43); desbloquear/desfazer (RN-46) |
@@ -966,7 +999,7 @@ A spec (7) fixa só **quais** rotas são públicas. Mutações exigem JSON (spec
 | `GET /public/availability` | `from`, `to` (`YYYY-MM-DD`, ≤ 31 dias), `serviceId?` | `{ timeZone, durationMinutes, days: [{ date, starts: ISO[] }] }` (todo dia do intervalo, vazio ou não) | 60/min |
 | `POST /public/appointments` | `{ idempotencyKey, startAt, serviceId?, name, phone, email, notes?, captchaToken, website }` | `201 { id, status: 'PENDING', startAt, endAt, cancellationToken }` | 2/min **e** 5/h |
 | `POST /public/cancellation/lookup` | `{ token }` | `{ startAt, endAt, procedureName \| null, status, cancelReason?, canCancel }` (estado **efetivo**, sem gravar) | 10/min |
-| `POST /public/cancellation/confirm` | `{ token }` | `{ status: 'CANCELLED', cancelReason }` (T5, T5b ou T10) | 10/min |
+| `POST /public/cancellation/confirm` | `{ token }` | `200 { status: 'CANCELLED', cancelReason }` (T5, T5b ou T10); já encerrado ou começado → 409 `INVALID_STATE` `{ currentStatus }` (status gravado); 404 `INVALID_LINK` | 10/min |
 
 **Autenticadas**, com `professionalId` vindo de
 `ProfessionalContextService.forUser(req.user.sub)`:
@@ -983,19 +1016,24 @@ A spec (7) fixa só **quais** rotas são públicas. Mutações exigem JSON (spec
 | 2 | `POST /appointments/preview` | `{ startAt, durationMinutes, excludeAppointmentId? }` → `{ warnings[], conflicts[] }` | RN-33, RN-34 |
 | 2 | `POST /appointments` | T2 com `idempotencyKey` | RN-17, RN-30, RN-37 |
 | 2 | `PATCH /appointments/:id/schedule` | T9 `{ startAt, durationMinutes, serviceId?, notifyPatient }` | RN-31, RN-35 |
-| 2 | `PATCH /appointments/:id/contact` | T13 `{ contactName?, contactEmail? \| null, notes? }` (sem `phone`) | RN-38 |
+| 2 | `PATCH /appointments/:id/contact` | T13 `{ contactName?, contactEmail? \| null, notes? }` (sem `phone`); desde a fatia 3 também em `PENDING` dentro do prazo | RN-38, RN-26 |
 | 2 | `POST /appointments/:id/cancel` | T11 `{ notifyPatient }` | RN-32 |
 | 2 | `POST /appointments/:id/complete` · `/no-show` | T12 | RN-36 |
 | 2 | `GET /appointments/:id` | Detalhe com divergência de cadastro | RN-15 |
-| 3 | `GET /appointments/pending` · `/pending/count` | Lista com prazo; contador | CA-3.22 |
+| 3 | `GET /appointments/pending` · `/pending/count` | `PendingAppointmentDto[]` por `startAt`, com prazo e divergência, sem vencidos; `{ count }` com o mesmo critério | CA-3.22, RN-26 |
 | 3 | `POST /appointments/:id/approve` | T3 `{ serviceId?, durationMinutes? }` | RN-20, RN-26 |
-| 3 | `POST /appointments/:id/reject` · `POST /appointments/reject-batch` | T4 `{ rejectionMessage?, suggestedStartAt? }`; lote `{ ids[] }` | RN-21, CA-3.27 |
-| 3 | `PATCH /patients/:id` | Atualizar cadastro a partir da divergência | RN-15, CA-3.7 |
+| 3 | `POST /appointments/:id/reject` · `POST /appointments/reject-batch` | T4 `{ rejectionMessage?, suggestedStartAt? }`; lote `{ ids[] }` (1–100, sem justificativa nem sugestão), uma transação por id (repetido conta uma vez) → 200 `{ rejected: string[], skipped: { id, code }[] }`; falha que não é de regra → 500, e reenviar é seguro | RN-21, CA-3.27 |
+| 3 | `PATCH /patients/:id` `{ name?, email? \| null }` | Atualizar cadastro a partir da divergência; sem `phone`, não altera agendamentos; corpo vazio → 400 | RN-15, CA-3.7 |
 | 4 | `GET /ops/status` | Último run dos jobs, `Notification` `FAILED`, `PENDING` mais antiga | seção 11 |
 
 Throttle duplo: `ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 100 },
 { name: 'hourly', ttl: 3_600_000, limit: 10_000 }])` e
 `@Throttle({ default: {…}, hourly: {…} })` na rota (spec 10.2). Armazenamento em memória.
+
+Recusa em lote com erro de infraestrutura no meio (banco fora, timeout): a resposta é 500 e a
+lista parcial se perde, mas as recusas anteriores já foram commitadas (uma transação por id).
+Reenviar o mesmo lote é seguro: os já recusados voltam em `skipped` com `INVALID_STATE`, sem
+novo `AppointmentEvent` nem novo evento de domínio.
 
 ---
 
@@ -1044,12 +1082,17 @@ formato de resposta, sem dado do `Patient`.
 - `T10`: confirmado e `now < startAt`.
 - `DENIED`: 409 `INVALID_STATE` (CA-3.19).
 
-Token inexistente, malformado ou expurgado: 404 `INVALID_LINK` (CA-3.20).
+Token inexistente, malformado ou expurgado: 404 `INVALID_LINK` (CA-3.20). A busca é uma só
+(`findByCancellationToken`); byte nulo e surrogate solto, que o banco não aceita em texto, são
+tratados nela como inexistente. Nas demais rotas, o `StorableBodyPipe` (global, antes do
+`ValidationPipe`) responde 400 `VALIDATION_FAILED` a esse texto no corpo; o DTO do token se
+isenta com `@AllowsUnstorableText()`. O `appointment.cancelled` sai depois do commit, só de quem
+gravou a transição.
 
 ### 6.3 Aprovação (T3) e corrida com o job
 
-1. O caso de uso lê o pedido, escolhe a guarda (`isLastMinuteRequest`) e recalcula
-   `endAt`.
+1. `lockSchedule` e `lockById` (2.8); o caso de uso lê o pedido, escolhe a guarda
+   (`isLastMinuteRequest`) e recalcula `endAt`.
 2. `updateMany` condicional.
 3. A constraint dispara → 409 `APPOINTMENT_OVERLAP`, pedido continua `PENDING`
    (CA-3.11).
@@ -1088,12 +1131,12 @@ Token inexistente, malformado ou expurgado: 404 `INVALID_LINK` (CA-3.20).
 
 | Camada | O que entra |
 |---|---|
-| Domínio | `pendingOutcome`, `effectiveStatus`, `patientCancelPath`, `assertCanApprove`, `purge-policy` |
-| Application | `public-booking`, `patient-cancellation`, aprovar/recusar (justificativa e sugestão)/lote, `approval-deadline.sweeper`, `appointment-purge` |
-| Infra/Jobs | `CaptchaVerifier`, throttler `hourly`, `ScheduleModule`, `approval-deadline.job`, `purge.job` |
+| Domínio | `approvalDeadline`, `pendingOutcome`, `effectiveStatus`, `patientCancelPath`, `assertCanApprove`/`assertCanReject`, `purge-policy`; `affectedByBlock` ignora `PENDING` vencido |
+| Application | `public-booking`, `patient-cancellation`, `approve-appointment`, `reject-appointment` (justificativa, sugestão e lote), `pending-appointments`, `update-patient`, `approval-deadline.sweeper`, `appointment-purge`; `edit-appointment-contact` aceita `PENDING` aberto |
+| Infra/Jobs | `CaptchaVerifier`, throttler `hourly`, `ScheduleModule`, `approval-deadline.job`, `purge.job`, `job-runner`, `StorableBodyPipe` |
 | HTTP | `/public/appointments`, `/public/cancellation/*`, `/appointments/pending*`, `approve`, `reject`, `reject-batch`, `PATCH /patients/:id` |
-| Web | `(public)/agendar`, `(public)/cancelar`, `(public)/privacidade`, `dashboard/pedidos` (+ `[id]`), contador, divergência, `headers()` |
-| Critérios | CA-3.1..3.33 |
+| Web | `(public)/agendar`, `(public)/cancelar`, `(public)/privacidade` (rascunho), `dashboard/pedidos` (+ `[id]`), contador, divergência, `headers()` |
+| Critérios | CA-3.1..3.34, todos com teste (camadas no [guia 4.3](guia-de-desenvolvimento.md#4-3-criterios)) |
 
 ### 7.4 Fatia 4 — E-mails e lembrete
 
@@ -1134,9 +1177,9 @@ flowchart LR
 | Captcha, honeypot | `public-booking.service`, ordem da RN-17 | CA-3.23 |
 | Rate limit | `@Throttle` (`default` + `hourly`); `trust proxy` 1 em `configureApp` (ADR 018) | CA-3.24 |
 | Limite por telefone, sem enumeração | `BOOKING_NOT_ALLOWED` genérico; `SLOT_UNAVAILABLE` único; `INVALID_LINK` único; resposta de T1 sem `Patient` | CA-3.8, CA-3.9, CA-3.10, CA-3.20, CA-3.25 |
-| Sem sobrescrita de cadastro | `PatientRepository.findOrCreateByPhone` nunca atualiza no fluxo público | CA-3.7 |
+| Sem sobrescrita de cadastro | o fluxo público só usa `PatientRepository.findByPhone` e `create`, nunca `update` | CA-3.7 |
 | Token | `cancellation-token.ts`; só em corpo de POST; fragmento na URL; `no-referrer`; rotação/anulação (RN-38); invalidado pelo expurgo | CA-2.20, CA-3.2, CA-3.18..3.21 |
-| Validação | `ValidationPipe` global + `common/validation` | CA-3.3, CA-3.27, CA-2.21 |
+| Validação | `StorableBodyPipe` (ADR 039) e `ValidationPipe` globais + `common/validation` | CA-3.3, CA-3.27, CA-2.21 |
 | SQL | Prisma tipado ou `$queryRaw` com template tag; `*Unsafe` proibido (lint) | revisão |
 | E-mail | Assunto fixo, tag `html` com escape, sem CR/LF, sem dado em cabeçalho, sem `notes` | CA-4.13, CA-4.19 |
 | XSS | React; `dangerouslySetInnerHTML` proibido (lint `react/no-danger`) | revisão |
@@ -1156,13 +1199,13 @@ flowchart LR
 | `COOKIE_DOMAIN` | api | (ausente → host-only) | `agenda.draeloisapaiva.com.br` | spec 9.9; set **e** clear |
 | `WEB_BASE_URL` | api | `http://localhost:3000` | `https://agenda.draeloisapaiva.com.br` | links nos e-mails |
 | `SCHEDULER_ENABLED` | api | `true` (`false` no `.env.test`) | `true` | 2.9 |
-| `TURNSTILE_SECRET_KEY` | api | chave de teste da Cloudflare | segredo real | fail-closed em produção |
+| `TURNSTILE_SECRET_KEY` | api | chave de teste da Cloudflare | segredo real | fail-closed em produção; o boot recusa ausência e as chaves de teste |
 | `EMAIL_SENDER` | api | `mailpit` (`fake` no `.env.test`) | `provider` | 2.10 |
 | `MAILPIT_URL` | api | `http://localhost:8025` | — | |
 | `EMAIL_PROVIDER_API_KEY` | api | — | segredo | provedor (spec 9.6) |
 | `MAIL_FROM` · `MAIL_REPLY_TO` | api | exemplo | `…@envio.draeloisapaiva.com.br` · caixa real | spec 12, questão 5 |
 | `DENTIST_NOTIFICATION_EMAIL` | api | qualquer | caixa da dentista | RN-61 (suposição) |
-| `CLINIC_NAME` · `CLINIC_PHONE` · `CLINIC_ADDRESS` | api | exemplo | reais | e-mails (RN-64) e mensagem da RN-18 |
+| `CLINIC_NAME` · `CLINIC_PHONE` · `CLINIC_ADDRESS` | api | exemplo | reais | e-mails (RN-64) e mensagem da RN-18; sem `CLINIC_PHONE` o boot de produção falha |
 | `NEXT_PUBLIC_API_URL` | web | `http://localhost:3001` | `https://api.agenda.draeloisapaiva.com.br` | existe |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | web | chave de teste | chave real | |
 

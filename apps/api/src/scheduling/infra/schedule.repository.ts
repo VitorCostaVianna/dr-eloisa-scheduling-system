@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import type { Db } from './appointment.repository';
 
 export interface WorkingHoursRecord {
   dayOfWeek: number;
@@ -29,8 +30,11 @@ export class ScheduleRepository {
   constructor(private readonly prisma: PrismaService) {}
 
   /** Ordenado por dayOfWeek, startMinute. */
-  findWorkingHours(professionalId: string): Promise<WorkingHoursRecord[]> {
-    return this.prisma.workingHours.findMany({
+  findWorkingHours(
+    professionalId: string,
+    db: Db = this.prisma,
+  ): Promise<WorkingHoursRecord[]> {
+    return db.workingHours.findMany({
       where: { professionalId },
       orderBy: [{ dayOfWeek: 'asc' }, { startMinute: 'asc' }],
       select: { dayOfWeek: true, startMinute: true, endMinute: true },
@@ -42,8 +46,9 @@ export class ScheduleRepository {
     professionalId: string,
     from: Date,
     to: Date,
+    db: Db = this.prisma,
   ): Promise<BlockRecord[]> {
-    return this.prisma.scheduleBlock.findMany({
+    return db.scheduleBlock.findMany({
       where: { professionalId, startAt: { lt: to }, endAt: { gt: from } },
       orderBy: { startAt: 'asc' },
       select: BLOCK_SELECT,

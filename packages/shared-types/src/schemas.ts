@@ -1,7 +1,11 @@
 import { z } from 'zod';
 import {
   BLOCK_REASON_MAX,
+  CAPTCHA_TOKEN_MAX,
+  CONTROL_CHARS_EXCEPT_LINE_BREAKS_RE,
+  CONTROL_CHARS_RE,
   EMAIL_MAX,
+  ISO_INSTANT_RE,
   NAME_MAX,
   NAME_MIN,
   NOTES_MAX,
@@ -86,3 +90,27 @@ export const editContactFormSchema = z.object({
   notes: z.string().max(NOTES_MAX).nullish(),
 });
 export type EditContactFormValues = z.infer<typeof editContactFormSchema>;
+
+// Validação do pedido público (web); a API valida de novo (telefone BR é só da borda/domínio).
+// A tabela `fixtures/public-booking-examples.ts` roda contra este schema e contra o DTO.
+export const publicBookingFormSchema = z.object({
+  idempotencyKey: z.string().uuid(),
+  startAt: instantSchema.refine((v) => ISO_INSTANT_RE.test(v)),
+  serviceId: z.string().uuid().optional(),
+  name: z
+    .string()
+    .trim()
+    .min(NAME_MIN)
+    .max(NAME_MAX)
+    .refine((v) => !CONTROL_CHARS_RE.test(v)),
+  phone: z.string().trim().min(1),
+  email: z.string().trim().email().max(EMAIL_MAX),
+  notes: z
+    .string()
+    .max(NOTES_MAX)
+    .refine((v) => !CONTROL_CHARS_EXCEPT_LINE_BREAKS_RE.test(v))
+    .optional(),
+  captchaToken: z.string().max(CAPTCHA_TOKEN_MAX),
+  website: z.string(), // honeypot: preenchido não é erro de formulário
+});
+export type PublicBookingFormValues = z.infer<typeof publicBookingFormSchema>;

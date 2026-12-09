@@ -27,6 +27,24 @@ export class PatientRepository {
     return db.patient.findUnique({ where: { id }, select: PATIENT_SELECT });
   }
 
+  /** RN-15: campo omitido não muda; nunca o telefone. Inexistente → null. */
+  async update(
+    db: Db,
+    id: string,
+    data: { name?: string; email?: string | null },
+  ): Promise<PatientRecord | null> {
+    const { count } = await db.patient.updateMany({ where: { id }, data });
+    return count === 0 ? null : this.findById(db, id);
+  }
+
+  /** T14: apaga, entre estes ids, quem ficou sem nenhum agendamento. Devolve quantos. */
+  deleteOrphans(tx: Prisma.TransactionClient, ids: string[]): Promise<number> {
+    return tx.$executeRaw`
+      DELETE FROM "Patient" p
+      WHERE p."id" = ANY(${ids}::text[])
+        AND NOT EXISTS (SELECT 1 FROM "Appointment" a WHERE a."patientId" = p."id")`;
+  }
+
   create(
     tx: Prisma.TransactionClient,
     p: { name: string; phone: string; email: string | null },

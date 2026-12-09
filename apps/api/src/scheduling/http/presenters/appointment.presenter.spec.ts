@@ -19,6 +19,7 @@ const appointment: AppointmentRecord = {
   cancelReason: null,
   closedAt: null,
   idempotencyKey: 'k',
+  createdAt: new Date('2026-11-09T11:00:00Z'),
 };
 const patient = {
   id: 'pt1',
@@ -38,6 +39,20 @@ describe('toAppointmentDto', () => {
     expect(JSON.stringify(dto)).not.toContain('segredo-do-token');
     expect(dto).not.toHaveProperty('cancellationToken');
     expect(dto).not.toHaveProperty('idempotencyKey');
+  });
+
+  it('PENDING aberto oferece APPROVE, REJECT e EDIT_CONTACT', () => {
+    const dto = toAppointmentDto(
+      {
+        ...appointment,
+        status: 'PENDING',
+        createdAt: new Date(appointment.startAt.getTime() - 48 * 3_600_000),
+      },
+      patient,
+      null,
+      new Date(appointment.startAt.getTime() - 30 * 3_600_000),
+    );
+    expect(dto.allowedActions).toEqual(['APPROVE', 'REJECT', 'EDIT_CONTACT']);
   });
 
   it('allowedActions depende de "agora" e patientDiffers sinaliza o nome', () => {

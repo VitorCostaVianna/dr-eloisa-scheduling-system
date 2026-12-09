@@ -28,6 +28,20 @@ import { MarkAppointmentOutcomeService } from './application/mark-appointment-ou
 import { AppointmentDetailService } from './application/appointment-detail.service';
 import { AppointmentsController } from './http/dentist/appointments.controller';
 import { PatientsController } from './http/dentist/patients.controller';
+import { PublicBookingService } from './application/public-booking.service';
+import { PublicAppointmentsController } from './http/public/public-appointments.controller';
+import { CAPTCHA_VERIFIER } from './infra/captcha/captcha-verifier';
+import { TurnstileVerifier } from './infra/captcha/turnstile-verifier';
+import { PendingAppointmentsService } from './application/pending-appointments.service';
+import { ApproveAppointmentService } from './application/approve-appointment.service';
+import { RejectAppointmentService } from './application/reject-appointment.service';
+import { UpdatePatientService } from './application/update-patient.service';
+import { PatientCancellationService } from './application/patient-cancellation.service';
+import { PublicCancellationController } from './http/public/public-cancellation.controller';
+import { ApprovalDeadlineSweeper } from './application/approval-deadline.sweeper';
+import { AppointmentPurgeService } from './application/appointment-purge.service';
+import { ApprovalDeadlineJob } from './jobs/approval-deadline.job';
+import { PurgeJob } from './jobs/purge.job';
 
 @Module({
   controllers: [
@@ -40,6 +54,8 @@ import { PatientsController } from './http/dentist/patients.controller';
     CalendarController,
     AppointmentsController,
     PatientsController,
+    PublicAppointmentsController,
+    PublicCancellationController,
   ],
   providers: [
     ProfessionalContextService,
@@ -62,6 +78,21 @@ import { PatientsController } from './http/dentist/patients.controller';
     CancelAppointmentService,
     MarkAppointmentOutcomeService,
     AppointmentDetailService,
+    PublicBookingService,
+    PendingAppointmentsService,
+    ApproveAppointmentService,
+    RejectAppointmentService,
+    UpdatePatientService,
+    PatientCancellationService,
+    ApprovalDeadlineSweeper,
+    AppointmentPurgeService,
+    ApprovalDeadlineJob,
+    PurgeJob,
+    {
+      provide: CAPTCHA_VERIFIER,
+      useFactory: () =>
+        new TurnstileVerifier(process.env.TURNSTILE_SECRET_KEY ?? ''),
+    },
   ],
   exports: [ProfessionalContextService],
 })

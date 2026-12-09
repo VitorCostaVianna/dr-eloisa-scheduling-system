@@ -249,6 +249,35 @@ describe('[RN-38] edição de contato (apoio)', () => {
     });
   });
 
+  it('[W] pedido PENDING: salva pelo mesmo PATCH; prazo vencido (409) chama onInvalidState', async () => {
+    let expired = false;
+    const pending = appointment({ status: 'PENDING', allowedActions: ['APPROVE', 'REJECT', 'EDIT_CONTACT'] });
+    routeFetch({
+      [`PATCH /appointments/${ID}/contact`]: () =>
+        expired
+          ? json(409, { code: 'APPROVAL_EXPIRED', details: { currentStatus: 'PENDING' } })
+          : json(200, pending),
+    });
+    const onDone = vi.fn();
+    const onInvalidState = vi.fn();
+    render(
+      <ContactForm appointment={pending} onDone={onDone} onCancel={vi.fn()} onInvalidState={onInvalidState} />,
+    );
+    set('Observação', 'Trazer exame');
+    fireEvent.click(save());
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(pending), WAIT);
+    expired = true;
+    await waitFor(() => expect(save()).toBeEnabled(), WAIT);
+    fireEvent.click(save());
+    await waitFor(
+      () =>
+        expect(onInvalidState).toHaveBeenCalledWith(
+          'O prazo para decidir esse pedido já passou. Atualize a lista.',
+        ),
+      WAIT,
+    );
+  });
+
   it('[W] nada mudou: volta sem enviar', () => {
     const onCancel = vi.fn();
     render(

@@ -9,6 +9,12 @@ export type AppointmentStatusName =
   | 'REJECTED'
   | 'EXPIRED';
 
+export type CancelReasonName =
+  | 'PATIENT'
+  | 'DENTIST'
+  | 'BLOCK'
+  | 'APPROVAL_TIMEOUT';
+
 export interface CreateAppointmentRequest {
   idempotencyKey: string; // UUID, obrigatória (400 sem ela)
   startAt: string; // ISO com Z/offset
@@ -100,6 +106,12 @@ export interface AppointmentPreviewResponse {
 
 export interface PatientLookupRequest {
   phone: string;
+}
+
+/** PATCH /patients/:id (RN-15). Sem phone; não altera agendamentos. Resposta: PatientSummaryDto. */
+export interface UpdatePatientRequest {
+  name?: string; // NAME_MIN..NAME_MAX, sem controle
+  email?: string | null; // null ou '' = remover
 }
 
 export interface PatientLookupResponse {

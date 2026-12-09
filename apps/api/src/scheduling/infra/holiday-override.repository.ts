@@ -7,6 +7,7 @@ import {
   type LocalDate,
 } from '../../common/time/clinic-time';
 import { PrismaService } from '../../prisma/prisma.service';
+import type { Db } from './appointment.repository';
 
 export interface HolidayOverrideRecord {
   id: string;
@@ -28,8 +29,9 @@ export class HolidayOverrideRepository {
     professionalId: string,
     from: LocalDate,
     to: LocalDate,
+    db: Db = this.prisma,
   ): Promise<HolidayOverrideRecord[]> {
-    const rows = await this.prisma.holidayOverride.findMany({
+    const rows = await db.holidayOverride.findMany({
       where: {
         professionalId,
         date: { gte: localDateToDbDate(from), lte: localDateToDbDate(to) },

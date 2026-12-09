@@ -13,6 +13,9 @@ import type { Request } from 'express';
 import type {
   AppointmentDto,
   AppointmentPreviewResponse,
+  PendingAppointmentDto,
+  PendingCountResponse,
+  RejectBatchResponse,
 } from '@sistema-agendamento/shared-types';
 import { AppointmentPreviewService } from '../../application/appointment-preview.service';
 import { DirectBookingService } from '../../application/direct-booking.service';
@@ -29,6 +32,13 @@ import { CancelAppointmentDto } from '../dto/cancel-appointment.dto';
 import { AppointmentPreviewDto } from '../dto/appointment-preview.dto';
 import { CreateAppointmentDto } from '../dto/create-appointment.dto';
 import { toAppointmentDto } from '../presenters/appointment.presenter';
+import { ApproveAppointmentService } from '../../application/approve-appointment.service';
+import { PendingAppointmentsService } from '../../application/pending-appointments.service';
+import { RejectAppointmentService } from '../../application/reject-appointment.service';
+import { ApproveAppointmentDto } from '../dto/approve-appointment.dto';
+import { RejectAppointmentDto } from '../dto/reject-appointment.dto';
+import { RejectBatchDto } from '../dto/reject-batch.dto';
+import { toPendingAppointmentDto } from '../presenters/pending-appointment.presenter';
 
 @Controller('appointments')
 export class AppointmentsController {
@@ -41,7 +51,80 @@ export class AppointmentsController {
     private readonly details: AppointmentDetailService,
     private readonly previews: AppointmentPreviewService,
     private readonly context: ProfessionalContextService,
+    private readonly pendings: PendingAppointmentsService,
+    private readonly approving: ApproveAppointmentService,
+    private readonly rejecting: RejectAppointmentService,
   ) {}
+
+  // Antes de `@Get(':id')`: a ordem de declaração é a ordem de casamento das rotas.
+  @Get('pending')
+  async pending(@Req() req: Request): Promise<PendingAppointmentDto[]> {
+    const view = await this.pendings.list(
+      await this.context.forUser(req.user!.sub),
+    );
+    return view.items.map(toPendingAppointmentDto);
+  }
+
+  @Get('pending/count')
+  async pendingCount(@Req() req: Request): Promise<PendingCountResponse> {
+    return {
+      count: await this.pendings.count(
+        await this.context.forUser(req.user!.sub),
+      ),
+    };
+  }
+
+  @Post('reject-batch')
+  @HttpCode(200)
+  async rejectBatch(
+    @Req() req: Request,
+    @Body() dto: RejectBatchDto,
+  ): Promise<RejectBatchResponse> {
+    return this.rejecting.rejectBatch(
+      await this.context.forUser(req.user!.sub),
+      dto.ids,
+    );
+  }
+
+  @Post(':id/approve')
+  @HttpCode(200)
+  async approve(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ApproveAppointmentDto,
+  ): Promise<AppointmentDto> {
+    const view = await this.approving.approve(
+      await this.context.forUser(req.user!.sub),
+      id,
+      dto,
+    );
+    return toAppointmentDto(
+      view.appointment,
+      view.patient,
+      view.procedureName,
+      view.now,
+    );
+  }
+
+  @Post(':id/reject')
+  @HttpCode(200)
+  async reject(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RejectAppointmentDto,
+  ): Promise<AppointmentDto> {
+    const view = await this.rejecting.reject(
+      await this.context.forUser(req.user!.sub),
+      id,
+      dto,
+    );
+    return toAppointmentDto(
+      view.appointment,
+      view.patient,
+      view.procedureName,
+      view.now,
+    );
+  }
 
   @Post('preview')
   @HttpCode(200)

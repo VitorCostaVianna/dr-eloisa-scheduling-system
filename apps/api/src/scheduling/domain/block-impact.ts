@@ -1,5 +1,5 @@
 // RN-43.
-import { hasStarted } from './appointment-rules';
+import { hasStarted, pendingOutcome } from './appointment-rules';
 import { overlaps, type Interval } from './intervals';
 import type { AppointmentStatusName } from './statuses';
 
@@ -8,6 +8,8 @@ export interface BlockOccupant {
   status: string;
   start: Date;
   end: Date;
+  /** Define o prazo de um PENDING (RN-26). */
+  createdAt: Date;
 }
 
 const AFFECTABLE_STATUSES: readonly AppointmentStatusName[] = [
@@ -15,7 +17,10 @@ const AFFECTABLE_STATUSES: readonly AppointmentStatusName[] = [
   'CONFIRMED',
 ];
 
-/** status em {PENDING, CONFIRMED}, start > now, intersecta [block); ids ordenados por start. */
+/**
+ * status em {PENDING, CONFIRMED}, start > now, intersecta [block); PENDING com prazo vencido
+ * fica de fora (RN-26). Ids ordenados por start.
+ */
 export function affectedByBlock(
   block: Interval,
   occupants: readonly BlockOccupant[],
@@ -26,6 +31,11 @@ export function affectedByBlock(
       (o) =>
         (AFFECTABLE_STATUSES as readonly string[]).includes(o.status) &&
         !hasStarted(o.start, now) &&
+        !(
+          o.status === 'PENDING' &&
+          pendingOutcome({ createdAt: o.createdAt, startAt: o.start }, now) !==
+            'OPEN'
+        ) &&
         overlaps(block, o),
     )
     .sort((a, b) => a.start.getTime() - b.start.getTime())

@@ -44,6 +44,10 @@ pnpm dev                                          # api :3001, web :3000
 Banco de teste: aplicado automaticamente pelo `globalSetup`; à mão só se precisar
 ([1.5](#1-5-banco)).
 
+> **Jobs no `pnpm dev`:** ficam ligados, salvo `SCHEDULER_ENABLED=false` no `apps/api/.env`.
+> Rodam contra o `agendamento_dev`: a cada 5 min cancelam/expiram pendentes vencidos e às
+> 03:00 **apagam de vez** os encerrados há mais de 7 dias e os pacientes órfãos.
+
 <a id="1-3-comandos"></a>
 ### 1.3 Comandos do dia a dia
 
@@ -194,7 +198,8 @@ A lista pública é **fechada** (spec 7). Só siga esta receita com spec/ADR aut
    ela cobre.
 2. Repositório:
    `updateMany({ where: { id, status: <de>, <guarda de tempo com now> }, data: { status: <para>, <tempo>: now, closedAt: now se encerra } })`
-   e checar `count`.
+   e checar `count`. Em pedido `PENDING`, a guarda de tempo é
+   `openRequestStartBound(a, now)`, lida depois de `lockById`.
 3. `count === 1` → `INSERT` de `AppointmentEvent` na mesma transação. `count === 0` →
    reler e lançar `INVALID_STATE`/`APPROVAL_EXPIRED` com `currentStatus`.
 4. Depois do commit: `await this.events.emitAsync(AppointmentEvents.X, payload)` com
@@ -241,10 +246,10 @@ com a forma **real** do erro (ADR 007).
 3. Classe fina em `<modulo>/jobs/<nome>.job.ts`:
    - `@Cron(expr, { name })` (o horário local só via `timeZone: CLINIC_TIME_ZONE`, como no
      expurgo);
-   - flag `running`;
-   - `run(this.clock.now())`;
-   - log `job.finished` com contagens sem PII;
-   - atualiza o último run.
+   - `handle()` = `new JobRunner(<nome>).run(() => service.run(this.clock.now()))`
+     (`job-runner.ts`: flag `running`, `job.finished` com contagens, `job.failed` só com o
+     nome do erro);
+   - atualiza o último run (a partir da fatia 4, no `JobRunner`).
 4. `ScheduleModule.forRoot()` só se `SCHEDULER_ENABLED !== 'false'`.
 5. Testes `int-spec` chamando `run(now)`:
    - antes do limite, nada muda;
@@ -406,7 +411,7 @@ comm -23 \
 |---|---|---|---|---|---|---|
 | 1 | 1.1–1.4, 1.6–1.14, 1.16, 1.17, 1.23, 1.24 | 1.13, 1.15, 1.18, 1.20 | 1.5, 1.6, 1.8, 1.18, 1.19, 1.21–1.23, 1.25, 1.26 | — | 1.8, 1.23, 1.26 | — |
 | 2 | 2.2, 2.5, 2.8–2.12, 2.17, 2.19–2.21 | 2.1–2.3, 2.6–2.14, 2.16–2.22 | 2.1–2.3, 2.5–2.14, 2.16–2.22 | 2.2, 2.3, 2.5, 2.10–2.12, 2.14–2.16, 2.21, 2.23, 2.24 | 2.1, 2.5, 2.6, 2.9, 2.11, 2.15, 2.18, 2.23 | — |
-| 3 | 3.13–3.16, 3.28, 3.32 | 3.5, 3.13–3.17, 3.29, 3.30, 3.32, 3.34 | 3.1–3.12, 3.18–3.21, 3.23–3.28, 3.31, 3.33, 3.34 | 3.3, 3.22 | 3.1, 3.2, 3.7, 3.18, 3.19, 3.21, 3.22 | — |
+| 3 | 3.13–3.16, 3.23, 3.28, 3.29, 3.32, 3.34 | 3.5–3.7, 3.9, 3.11–3.18, 3.22, 3.27–3.32, 3.34 | 3.2–3.12, 3.14, 3.18–3.28, 3.31, 3.33, 3.34 | 3.1–3.3, 3.7, 3.11, 3.12, 3.18, 3.19, 3.21–3.23, 3.27, 3.28, 3.31 | 3.1, 3.2, 3.7, 3.11, 3.12, 3.18, 3.19, 3.21–3.23, 3.27, 3.28, 3.31 | — |
 | 4 | 4.6–4.8, 4.11, 4.13, 4.15–4.19 | 4.1–4.12, 4.15–4.20 | — | — | 4.1 | 4.14 |
 
 Notas para os critérios difíceis:
@@ -643,7 +648,27 @@ só o lint, que no CI não leva `--fix`.
   - [ ] SPF/DKIM/DMARC de `envio.` (CA-4.14);
   - [ ] captcha de produção;
   - [ ] aviso de privacidade publicado;
-  - [ ] `trust proxy` conferido;
+  - [ ] `trust proxy` conferido na hospedagem real: `configureApp` confia em **um** salto
+        (ADR 018). Sem proxy na frente, um `X-Forwarded-For` forjado burla os limites; com
+        dois saltos, o 5/h do pedido vira limite do site inteiro;
+  - [ ] leitura de procedimentos de `/agendar` feita pelo servidor do site: todos os
+        visitantes dividem o limite por IP desse servidor (global, 100/min), e um laço de
+        requisições esvazia a lista (o pedido "sem procedimento" continua possível).
+        Decidir com o usuário: cache de 60 s (com ADR) ou busca no navegador;
+  - [ ] aviso de privacidade ainda é **rascunho**: CNPJ, base legal, prazo de guarda das
+        consultas e contato a preencher, e revisão da cliente;
+  - [ ] Turnstile conferido em homologação, com chave real, sob
+        `Referrer-Policy: no-referrer` (os testes usam um script falso);
+  - [ ] riscos aceitos na fatia 3 reavaliados: `40P01` teórico (editar contato e
+        concluído/falta sem `lockSchedule`, arquitetura 2.8); expurgo segurando o lock da
+        agenda por mais de 10 s faz uma escrita simultânea falhar com 500;
+  - [ ] boot de produção recusar `SCHEDULER_ENABLED=false` (sem os jobs não rodam os prazos
+        nem o expurgo da RN-70);
+  - [ ] `TURNSTILE_SECRET_KEY` usada sem espaços nas bordas: o boot apara o valor, o
+        verificador não, e um `\r` no `.env` recusaria todo pedido;
+  - [ ] corpo JSON muito aninhado responde 4xx, não 500;
+  - [ ] honeypot distinguível por quem comparar respostas, e a recusa da RN-16 por tempo:
+        aceitar ou corrigir;
   - [ ] processo que não dorme.
 
 ---
@@ -700,6 +725,11 @@ só o lint, que no CI não leva `--fix`.
 - `@default(now())` é do banco; para regra, informe com o `Clock`.
 - SQL cru só com template tag.
 - Depois de mudar o schema sem `migrate dev`: `pnpm --filter api exec prisma generate`.
+- Texto com byte nulo ou surrogate solto não grava no Postgres e virava 500: o
+  `StorableBodyPipe` (ADR 039) cobre o **corpo**; query e parâmetro de rota não passam por
+  ele.
+- Transação que muda intervalo (aprovar com duração maior, remarcar) sem `lockSchedule` dá
+  `40P01` contra outra escrita no mesmo trecho (ADR 025, emenda).
 
 <a id="7-4-auth-cookie"></a>
 ### 7.4 Cookie e topologia
@@ -735,6 +765,9 @@ só o lint, que no CI não leva `--fix`.
   (ADR 017). Confira `type`/`exports`.
 - `^` permite um update cruzar para ESM; pin exato (`-E`).
 - `shared-types` sem `dist/` → o api falha ao importar; rode o build.
+- Turbo devolve resultado em cache e um `typecheck` "verde" pode ser de antes da mudança:
+  no aceite use `pnpm typecheck --force` (já escondeu um erro de tipo na fatia 3). Para os
+  testes, `pnpm exec turbo run test --force` (`pnpm test --force` dá "Unknown option").
 - Docker Desktop não inicia sozinho (erro de pipe no `docker ps`).
 - PowerShell: `$env:VAR="x"; comando`, não `VAR=x comando`.
 - O build do api gera `dist/src/main.js` (o `rootDir` inclui `prisma/`), por isso o

@@ -1,4 +1,4 @@
-import { computeAvailableStarts } from './availability';
+import { computeAvailableStarts, isOfferableStart } from './availability';
 import { resolveDurationMinutes } from './procedure-rules';
 import { holidaysForDates } from './holidays';
 import type { Interval } from './intervals';
@@ -407,4 +407,41 @@ describe('[RN-01] independência do fuso do processo', () => {
       '2026-11-02T13:30:00.000Z',
     ]);
   });
+});
+
+describe('[RN-14] isOfferableStart', () => {
+  const offerable = (local: string, durationMinutes = 30) =>
+    isOfferableStart(
+      availabilityInput({ fromDate: MON, toDate: MON, durationMinutes }),
+      clinicInstant(local),
+    );
+
+  it('aceita um início que o cálculo ofereceria', () => {
+    expect(offerable(`${MON} 10:00`)).toBe(true);
+  });
+
+  it('usa o dia do próprio início, não o intervalo da entrada', () => {
+    expect(offerable(`${TUE} 10:00`)).toBe(true);
+  });
+
+  it.each([
+    ['fora da grade', `${MON} 10:15`, 30],
+    ['no almoço', `${MON} 12:00`, 30],
+    ['com duração que não cabe', `${MON} 10:30`, 60],
+  ])('recusa início %s', (_label, local, duration) => {
+    expect(offerable(local, duration)).toBe(false);
+  });
+
+  // Instantes que o formato ISO aceita, mas cujo dia sai do calendário suportado.
+  it.each(['0000-01-01T00:00:00Z', '9999-12-31T23:00:00-05:00'])(
+    'recusa %s sem lançar',
+    (iso) => {
+      expect(
+        isOfferableStart(
+          availabilityInput({ fromDate: MON, toDate: MON }),
+          new Date(iso),
+        ),
+      ).toBe(false);
+    },
+  );
 });

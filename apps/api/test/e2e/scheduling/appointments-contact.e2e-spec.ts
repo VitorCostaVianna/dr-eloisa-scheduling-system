@@ -390,8 +390,8 @@ describe('Editar contato e observação (e2e)', () => {
     });
   });
 
-  // Nesta fatia só CONFIRMED futuro é editável; PENDING chega na fatia 3 (RN-26).
-  describe('[RN-38] só CONFIRMED futuro (PENDING na fatia 3)', () => {
+  // PENDING aberto é editável (RN-38); coberto em pending-decisions.
+  describe('[RN-38] iniciado ou encerrado não é editável', () => {
     // CA-2.21: Dado um agendamento já iniciado ou encerrado, quando ela tenta editar contato
     // ou observação, então 422 ALREADY_STARTED (já iniciado) ou 409 INVALID_STATE
     // (encerrado) (decisão de design).

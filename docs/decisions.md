@@ -720,6 +720,10 @@ pin (um update re-resolve para a 12.x, como alertado na ADR 017).
 2026-04-27, `main` CJS (sem `type: module`), peers `@nestjs/common`/`core` `^10 || ^11`; import
 descartável OK. `@nestjs/schedule` não foi instalado (jobs são da fatia 3).
 
+**Versão conferida (2026-12-04, Tarefa 1 da fatia 3):** `@nestjs/schedule@6.1.3` instalada exata,
+publicada em 2026-04-15, `main` CJS (sem `type: module`), peers `@nestjs/common`/`core`
+`^10 || ^11`; traz `cron@4.4.0` (CJS, publicada em 2025-12-09); import descartável OK.
+
 **Consequências:** um update sem pin quebra o boot. Revisitar quando o `apps/api` migrar para
 ESM ou para o Nest 12.
 
@@ -799,6 +803,15 @@ alternativa rejeitada "lock em toda transição". Aprovar, recusar, cancelar, co
 concluído/falta seguem sem o lock; um `40P01` envolvendo contato ou concluído/falta é teórico
 (não reproduzido) e será reavaliado antes do go-live. Alternativa rejeitada: converter o
 `40P01` num aviso de "tente novamente".
+
+**Emenda (2026-12-05, revisão da Tarefa 4 da fatia 3):** a aprovação (T3) também pega o lock
+da agenda, como primeira instrução, antes do `FOR UPDATE` da linha, porque o `40P01` foi
+reproduzido: aprovar com duração maior em corrida com uma marcação no trecho estendido, com um
+terceiro escritor ainda sem commit no mesmo trecho, terminava em 500. A decisão segue a escolha
+do usuário de 2026-12-03 para a remarcação. Isso substitui, para a aprovação, a alternativa
+rejeitada "lock em toda transição" e o trecho da emenda anterior que a deixava sem o lock.
+Recusar, cancelar, editar contato e concluído/falta continuam sem o lock; o `40P01` com contato
+ou concluído/falta segue teórico (não reproduzido), a reavaliar antes do go-live.
 
 ---
 
@@ -1184,6 +1197,24 @@ evento acontece com a linha já travada pela transição. A sequência pode ter 
 
 ---
 
+## 039 — Texto que o banco não grava é recusado na borda
+
+**Status:** Aceita (orquestrador, 2026-12-05; o usuário pode rever).
+
+**Contexto:** a revisão da Tarefa 5 da fatia 3 achou que um byte nulo ou um surrogate UTF-16
+solto em qualquer campo de texto do corpo chegava ao Prisma e virava 500, inclusive em rotas
+públicas.
+
+**Decisão:** um pipe global (`StorableBodyPipe`, antes do `ValidationPipe`) responde 400
+`VALIDATION_FAILED` com os nomes dos campos de topo, nunca os valores. Exceção: o token de
+cancelamento, que continua respondendo 404 `INVALID_LINK` (CA-3.20).
+
+**Consequências:** cobre só o corpo; query string, parâmetros de rota e um corpo muito
+aninhado sem texto inválido (ainda pode dar 500) ficam como dívida a conferir no fechamento
+da fatia.
+
+---
+
 ## Índice rápido
 
 | # | Decisão | Área |
@@ -1226,3 +1257,4 @@ evento acontece com a linha já travada pela transição. A sequência pode ter 
 | 036 | Pipeline de CI em GitHub Actions, três camadas | Infra/Testes |
 | 037 | Log HTTP sem cookies de sessão nem IP; campos da lista de afetados do bloqueio | Segurança/LGPD |
 | 038 | `AppointmentEvent.seq` ordena a trilha de auditoria | Dados |
+| 039 | Byte nulo e surrogate solto no corpo → 400 na borda | Backend/Segurança |

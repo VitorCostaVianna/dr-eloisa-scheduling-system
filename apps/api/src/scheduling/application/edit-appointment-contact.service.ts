@@ -13,7 +13,10 @@ import {
   AppointmentEvents,
   type AppointmentContactUpdated,
 } from '../contracts/appointment-events';
-import { assertCanEditContact } from '../domain/appointment-rules';
+import {
+  assertCanEditContact,
+  openRequestStartBound,
+} from '../domain/appointment-rules';
 import { generateCancellationToken } from '../domain/cancellation-token';
 import {
   normalizeEmail,
@@ -56,7 +59,10 @@ export class EditAppointmentContactService {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  /** T13 (RN-11, RN-38): edita nome, e-mail e observação do agendamento; o Patient não muda. */
+  /**
+   * T13 (RN-11, RN-38): edita nome, e-mail e observação de um CONFIRMED futuro ou de um
+   * PENDING dentro do prazo (RN-26); o Patient não muda.
+   */
   async editContact(
     professionalId: string,
     id: string,
@@ -132,11 +138,14 @@ export class EditAppointmentContactService {
           ? null
           : a.cancellationToken;
 
+    // A guarda acima só deixa passar CONFIRMED ou PENDING aberto; editar não muda o status.
+    const pending = a.status === 'PENDING';
+    const status = pending ? 'PENDING' : 'CONFIRMED';
     const result = await this.appointments.transition(tx, {
       professionalId,
       id,
-      from: ['CONFIRMED'],
-      startAt: { gt: now },
+      from: [status],
+      startAt: pending ? openRequestStartBound(a, now) : { gt: now },
       data: {
         contactName,
         contactEmail,
@@ -146,7 +155,7 @@ export class EditAppointmentContactService {
       event: {
         type: 'CONTACT_UPDATED',
         actor: 'DENTIST',
-        toStatus: 'CONFIRMED',
+        toStatus: status,
       },
     });
     if (!result.ok) {
