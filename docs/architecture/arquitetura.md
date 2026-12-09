@@ -209,17 +209,23 @@ apps/api/src/
   notifications/
     notifications.module.ts
     domain/
+      notification-kind.ts        # os 12 tipos e isDentistKind()
       reminder-schedule.ts        # reminderDueAt(), isReminderDue() (RN-62, RN-63)
       notification-plan.ts        # evento -> kinds (RN-60, RN-61, coluna E-mail de T1..T14)
       retry-policy.ts             # backoff, 5 tentativas
-      templates/                  # render(data) -> { subject, text, html }
+      templates/
+        render-email.ts           # renderEmail(kind, data) -> { subject, text, html }
         html.ts                   # tagged template que escapa por padrão
     application/
       appointment-events.listener.ts
       reminder-planner.service.ts
       check-reminder-due.ts       # RN-63 com o estado atual (planejar e enviar)
       notification-dispatcher.service.ts
+      ops-status.service.ts       # contagens para o GET /ops/status (11)
+    http/
+      ops-status.controller.ts    # autenticado
     infra/
+      email-config.ts             # loadEmailConfig(env), fail-closed em produção (9)
       email-sender.ts             # porta EmailSender (spec 9.6)
       provider.email-sender.ts    # produção (API HTTP do provedor)
       mailpit.email-sender.ts     # dev (API HTTP do Mailpit)
@@ -588,7 +594,7 @@ sequenceDiagram
     end
 ```
 
-- **Plano** (`notification-plan.ts`, puro): `(evento, snapshot) → kinds[]`, cobrindo a
+- **Plano** (`notification-plan.ts`, puro): `(evento, temEmailDoPaciente) → kinds[]`, cobrindo a
   coluna "E-mail" de T1–T14 e as RN-60/61/37. Kinds com os nomes da spec 6.8:
 
   | Evento | Kinds |
@@ -614,8 +620,8 @@ sequenceDiagram
   `SENT`? Um `FAILED` não conta (CA-4.18). Linha descartada sem envio (`SKIPPED_STALE`) também não. Por isso `Notification.createdAt` é gravado com o
   `Clock`, nunca com o default do banco. `confirmedAt` não participa (spec 6.4).
 - **Reserva (lease):**
-  `UPDATE "Notification" SET "nextAttemptAt" = $now + interval '5 minutes', attempts = attempts + 1 WHERE id IN (SELECT id FROM "Notification" WHERE status = 'PENDING' AND "nextAttemptAt" <= $now ORDER BY "nextAttemptAt" LIMIT 20 FOR UPDATE SKIP LOCKED) RETURNING id`
-  (`$queryRaw` com template tag).
+  `WITH due AS (SELECT id FROM "Notification" WHERE status = 'PENDING' AND "nextAttemptAt" <= $now ORDER BY "nextAttemptAt" LIMIT 20 FOR UPDATE SKIP LOCKED) UPDATE "Notification" n SET "nextAttemptAt" = $now + 5 min, attempts = n.attempts + 1 FROM due WHERE n.id = due.id RETURNING …`
+  (`$queryRaw` com template tag; a CTE garante que o `LIMIT` seja avaliado uma vez só).
 - **Backoff:** 1, 5, 15 e 60 min; a 5ª falha vira `FAILED`. `lastError` guarda só o nome do
   erro e o status HTTP do provedor.
 - **Entrega pelo menos uma vez.** Uma queda entre o aceite do provedor e a gravação de
@@ -1250,7 +1256,7 @@ qualquer `*.draeloisapaiva.com.br`.
 | Logs estruturados | `nestjs-pino` (existe); `new Logger(Classe.name)` | stdout da hospedagem |
 | Vida dos jobs | `job.finished` com contagens; último run em memória | `GET /ops/status` |
 | Expurgo | contagens de agendamentos e pacientes apagados por run | idem |
-| E-mail com falha | `Notification` `FAILED`; log `notification.failed` com `kind` e `id` | `/ops/status`, aviso no painel |
+| E-mail com falha | `Notification` `FAILED`; log `notification.send_failed` (`notificationId`, `kind`, `attempts`, `status`, `error`) a cada tentativa; `notification.enqueue_failed` se nem a linha foi gravada | `/ops/status`, aviso no painel |
 | Fila parada | idade da `PENDING` mais antiga | `/ops/status` |
 | 5xx | filtro global com `err.name`, rota e id da requisição | stdout |
 | Auditoria | `AppointmentEvent` (7 dias para encerrados — spec 9.8) | psql |

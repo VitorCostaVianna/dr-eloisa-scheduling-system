@@ -481,7 +481,7 @@ Notas para os critérios difíceis:
   - `makeService({ durationMinutes, active })`;
   - `makeAppointment({ status, startAt, durationMinutes, createdAt, closedAt, source, contactEmail })`;
   - `makeBlock()`, `makeHolidayOverride()`, `makeNotification({ kind, status, createdAt })`.
-- `test/support/app.ts`: `createTestApp({ clock, captcha?, emailSender? })` aplica
+- `test/support/app.ts`: `createTestApp({ clock, captcha?, email? })` aplica
   `configureApp` e troca `CLOCK`, `CaptchaVerifier` (`'test-pass'` passa) e `EmailSender`
   (`fake` com `sent[]`, `failNext(n)`). `loginAsDentist(app)` devolve cookies.
 
@@ -635,17 +635,32 @@ só o lint, que no CI não leva `--fix`.
 - [ ] Justificativa de recusa ≤ 500 e escapada na tela.
 
 **Fatia 4**
-- [ ] Assunto fixo; HTML escapado (nome, justificativa); texto puro; nada de dado do
+- [x] Assunto fixo; HTML escapado (nome, justificativa); texto puro; nada de dado do
       usuário em cabeçalho (CA-4.13, CA-4.15, CA-4.19).
-- [ ] E-mail ao paciente sem `notes`.
-- [ ] `lastError` e logs de envio sem endereço nem corpo.
-- [ ] `EMAIL_SENDER=provider` obrigatório em produção; chave só em env.
-- [ ] Link da dentista sem token; login com `?next=` validado como em
+- [x] E-mail ao paciente sem `notes`.
+- [x] `lastError` e logs de envio sem endereço nem corpo.
+- [x] `EMAIL_SENDER=provider` obrigatório em produção; chave só em env.
+- [x] Link da dentista sem token; login com `?next=` validado como em
       `getSafeRedirectPath`.
 - [ ] Portão de go-live (spec 8):
+  - [ ] provedor de e-mail escolhido (ADR 027 ainda "Proposta"; o adaptador `provider` é
+        simulado, no formato da Resend, e nunca falou com a API real), conta criada, chave
+        em `EMAIL_PROVIDER_API_KEY` e um envio real conferido em homologação, inclusive a
+        aparência do e-mail nos clientes usados;
+  - [ ] domínio `draeloisapaiva.com.br` registrado, com `agenda.`, a API e `envio.` no DNS;
+  - [ ] variáveis de e-mail de produção com valores reais: `EMAIL_SENDER=provider`,
+        `EMAIL_PROVIDER_API_KEY`, `MAIL_FROM`, `MAIL_REPLY_TO`,
+        `DENTIST_NOTIFICATION_EMAIL`, `WEB_BASE_URL`, `CLINIC_NAME`, `CLINIC_ADDRESS`,
+        `CLINIC_PHONE`. O boot recusa ausência, `@example.com` e `localhost`, mas **não**
+        percebe nome, endereço ou telefone de exemplo: conferir a olho;
+  - [ ] textos dos e-mails (`render-email.ts`) revisados pela cliente, inclusive se o de
+        pedido recebido deve citar o cancelamento automático das 24h;
+  - [ ] decidir sobre e-mail desatualizado em retentativa (ADR 040, proposta RN-65);
+  - [ ] botão "Agendar consulta" do site institucional apontando para `agenda.`;
   - [ ] `COOKIE_DOMAIN` no set **e** no clear, testado nos subdomínios reais;
   - [ ] `CORS_ORIGIN` com uma origem;
-  - [ ] SPF/DKIM/DMARC de `envio.` (CA-4.14);
+  - [ ] SPF/DKIM/DMARC de `envio.` configurados e validados num envio real (CA-4.14,
+        manual);
   - [ ] captcha de produção;
   - [ ] aviso de privacidade publicado;
   - [ ] `trust proxy` conferido na hospedagem real: `configureApp` confia em **um** salto
