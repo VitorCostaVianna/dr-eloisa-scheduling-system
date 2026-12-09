@@ -17,5 +17,13 @@ services:
       timeout: 5s
       retries: 10
 
+  # Caixa de e-mail de desenvolvimento: nada sai da máquina. UI e API em :8025.
+  mailpit:
+    image: axllent/mailpit:v1.31.4
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
 volumes:
   postgres_data:

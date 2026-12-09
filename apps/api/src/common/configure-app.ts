@@ -2,6 +2,7 @@ import { ValidationError, ValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
+import { loadEmailConfig } from '../notifications/infra/email-config';
 import { DomainError } from './errors/domain-error';
 import { AllExceptionsFilter } from './errors/http-exception.filter';
 import { jsonOnly } from './http/json-only.middleware';
@@ -46,6 +47,8 @@ function assertProductionEnv(env: NodeJS.ProcessEnv): void {
       'TURNSTILE_SECRET_KEY é uma chave de teste da Cloudflare: use a chave real em produção',
     );
   }
+  // Lança sem `EMAIL_SENDER=provider` e a chave: nenhum e-mail sairia.
+  loadEmailConfig(env);
 }
 
 // Setup HTTP compartilhado entre o main.ts e os testes (createTestApp): garante que

@@ -1,6 +1,18 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 
-const KEYS = ['NODE_ENV', 'TURNSTILE_SECRET_KEY', 'CLINIC_PHONE'] as const;
+const KEYS = [
+  'NODE_ENV',
+  'TURNSTILE_SECRET_KEY',
+  'CLINIC_PHONE',
+  'EMAIL_SENDER',
+  'EMAIL_PROVIDER_API_KEY',
+  'MAIL_FROM',
+  'MAIL_REPLY_TO',
+  'DENTIST_NOTIFICATION_EMAIL',
+  'WEB_BASE_URL',
+  'CLINIC_NAME',
+  'CLINIC_ADDRESS',
+] as const;
 
 /**
  * Sobe a app como em produção, sem trocar provider nenhum. Módulos recarregados porque a
@@ -38,6 +50,14 @@ describe('Boot em produção (e2e)', () => {
     NODE_ENV: 'production',
     TURNSTILE_SECRET_KEY: 'fake-production-turnstile-secret',
     CLINIC_PHONE: '(31) 3000-0000',
+    EMAIL_SENDER: 'provider',
+    EMAIL_PROVIDER_API_KEY: 'fake-production-email-key',
+    MAIL_FROM: 'Consultório <nao-responda@envio.draeloisapaiva.com.br>',
+    MAIL_REPLY_TO: 'contato@draeloisapaiva.com.br',
+    DENTIST_NOTIFICATION_EMAIL: 'dentista@draeloisapaiva.com.br',
+    WEB_BASE_URL: 'https://agenda.draeloisapaiva.com.br',
+    CLINIC_NAME: 'Consultório Dra. Eloísa',
+    CLINIC_ADDRESS: 'Rua das Flores, 100, Belo Horizonte',
   };
 
   // Chaves secretas de teste documentadas pela Cloudflare: passa sempre, falha sempre e
@@ -57,7 +77,7 @@ describe('Boot em produção (e2e)', () => {
   });
 
   describe('[RN-18] configuração obrigatória em produção', () => {
-    it('com as duas variáveis a app sobe', async () => {
+    it('com a configuração completa a app sobe', async () => {
       await expect(boot(production)).resolves.toBeUndefined();
     });
 
@@ -67,6 +87,19 @@ describe('Boot em produção (e2e)', () => {
       ['CLINIC_PHONE', 'ausente', undefined],
       ['CLINIC_PHONE', 'vazia', ''],
       ['CLINIC_PHONE', 'só com espaços', '   '],
+      ['EMAIL_SENDER', 'ausente', undefined],
+      ['EMAIL_SENDER', 'fake', 'fake'],
+      ['EMAIL_SENDER', 'mailpit', 'mailpit'],
+      ['EMAIL_PROVIDER_API_KEY', 'ausente', undefined],
+      ['EMAIL_PROVIDER_API_KEY', 'vazia', ''],
+      ['MAIL_FROM', 'ausente', undefined],
+      ['MAIL_FROM', 'de exemplo', 'nao-responda@example.com'],
+      ['MAIL_REPLY_TO', 'ausente', undefined],
+      ['DENTIST_NOTIFICATION_EMAIL', 'ausente', undefined],
+      ['WEB_BASE_URL', 'ausente', undefined],
+      ['WEB_BASE_URL', 'local', 'http://localhost:3000'],
+      ['CLINIC_NAME', 'ausente', undefined],
+      ['CLINIC_ADDRESS', 'só com espaços', '   '],
     ])(
       '%s %s → o boot falha citando a variável',
       async (key, _label, value) => {

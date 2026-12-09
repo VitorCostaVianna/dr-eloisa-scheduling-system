@@ -69,6 +69,10 @@ describe('[RN-64] conteúdo mínimo dos e-mails', () => {
     }
   });
 
+  it.each(ALL)('%s: HTML declara utf-8', (kind) => {
+    expect(render(kind).html).toMatch(/<meta charset="utf-8"\s*\/?>/i);
+  });
+
   it.each(ALL)('[CA-4.15] %s: 23:30 não muda de dia', (kind) => {
     const email = render(kind, {
       startAt: clinicInstant('2026-11-09 23:30'),

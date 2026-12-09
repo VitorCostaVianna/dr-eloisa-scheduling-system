@@ -9,7 +9,8 @@ export type RetryDecision =
 /** `attempts` = tentativas já feitas, contando a que acabou de falhar. */
 export function afterFailure(attempts: number, now: Date): RetryDecision {
   if (attempts > BACKOFF_MINUTES.length) return { status: 'FAILED' };
-  const delayMs = BACKOFF_MINUTES[attempts - 1] * 60_000;
+  // Contagem abaixo de 1 espera como a 1ª falha, em vez de gerar data inválida.
+  const delayMs = BACKOFF_MINUTES[Math.max(attempts, 1) - 1] * 60_000;
   return {
     status: 'PENDING',
     nextAttemptAt: new Date(now.getTime() + delayMs),

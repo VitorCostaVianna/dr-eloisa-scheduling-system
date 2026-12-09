@@ -621,7 +621,9 @@ sequenceDiagram
 - **Revalidação no envio:** o `reminder` só sai se `isReminderDue` continuar verdadeiro e o
   `startAt` ainda bater com a chave. Senão a linha vira `SENT` com
   `lastError = 'SKIPPED_STALE'`. Agendamento expurgado: a linha some junto (cascade).
-- **Porta `EmailSender`** (spec 9.6, CA-4.20): `send({ to, subject, text, html, replyTo })`.
+- **Porta `EmailSender`** (spec 9.6, CA-4.20):
+  `send({ to, subject, text, html, replyTo, idempotencyKey })`. Falha ou 10 s sem resposta
+  rejeitam com `EmailSendError(status | null)`, sem dado do e-mail.
   Adaptadores:
   - `provider` (produção): `fetch` na API HTTP do provedor, sem SDK se for um POST JSON;
   - `mailpit` (dev): `POST {MAILPIT_URL}/api/v1/send`, a API HTTP de envio do Mailpit,
@@ -1209,6 +1211,11 @@ flowchart LR
 | `CLINIC_NAME` · `CLINIC_PHONE` · `CLINIC_ADDRESS` | api | exemplo | reais | e-mails (RN-64) e mensagem da RN-18; sem `CLINIC_PHONE` o boot de produção falha |
 | `NEXT_PUBLIC_API_URL` | web | `http://localhost:3001` | `https://api.agenda.draeloisapaiva.com.br` | existe |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | web | chave de teste | chave real | |
+
+Fail-closed em produção: o boot recusa `MAIL_FROM`, `MAIL_REPLY_TO`,
+`DENTIST_NOTIFICATION_EMAIL`, `WEB_BASE_URL`, `CLINIC_NAME` ou `CLINIC_ADDRESS` ausentes ou em
+branco, e também valores de exemplo (endereço `@example.com`; `WEB_BASE_URL` com `localhost` ou
+`127.0.0.1`). A mensagem cita só o nome da variável.
 
 O fuso é constante de código, não env var.
 

@@ -16,6 +16,16 @@ describe('[RN-60] retentativa do envio (arquitetura §2.10)', () => {
     });
   });
 
+  it.each([0, -1])('attempts %i não gera data inválida', (attempts) => {
+    const decision = afterFailure(attempts, now);
+
+    if (decision.status === 'PENDING') {
+      const next = decision.nextAttemptAt.getTime();
+      expect(Number.isNaN(next)).toBe(false);
+      expect(next).toBeGreaterThanOrEqual(now.getTime());
+    }
+  });
+
   it.each([5, 6])('falha %i: FAILED', (attempts) => {
     expect(afterFailure(attempts, now)).toEqual({ status: 'FAILED' });
   });

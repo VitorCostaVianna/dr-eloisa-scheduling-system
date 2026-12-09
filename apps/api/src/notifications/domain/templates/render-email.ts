@@ -54,7 +54,7 @@ const TEMPLATES: Record<NotificationKind, Template> = {
   },
   reminder: {
     subject: 'Lembrete da sua consulta',
-    body: (when) => [`Lembrete: sua consulta é ${when}.`],
+    body: (when) => [`Lembrete: sua consulta está marcada para ${when}.`],
     cancellable: true,
   },
   rejected: {
@@ -80,7 +80,7 @@ const TEMPLATES: Record<NotificationKind, Template> = {
   cancelled_block: {
     subject: 'Sua consulta foi cancelada',
     body: (when) => [
-      `A clínica não poderá atender em ${when}, e sua consulta foi cancelada.`,
+      `A clínica não poderá atender no horário da sua consulta (${when}), e ela foi cancelada.`,
       'Para marcar outro horário, ligue para a clínica.',
     ],
   },
@@ -157,6 +157,9 @@ export function renderEmail(
 
   const document = html`<!doctype html>
     <html lang="pt-BR">
+      <head>
+        <meta charset="utf-8" />
+      </head>
       <body>
         ${paragraphs.map((p) => html`<p style="white-space: pre-line">${p}</p>`)}
         ${
