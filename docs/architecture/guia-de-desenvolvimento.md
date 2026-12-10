@@ -246,11 +246,11 @@ com a forma **real** do erro (ADR 007).
 3. Classe fina em `<modulo>/jobs/<nome>.job.ts`:
    - `@Cron(expr, { name })` (o horário local só via `timeZone: CLINIC_TIME_ZONE`, como no
      expurgo);
-   - `handle()` = `new JobRunner(<nome>).run(() => service.run(this.clock.now()))`
-     (`job-runner.ts`: flag `running`, `job.finished` com contagens, `job.failed` só com o
-     nome do erro);
-   - atualiza o último run (a partir da fatia 4, no `JobRunner`).
-4. `ScheduleModule.forRoot()` só se `SCHEDULER_ENABLED !== 'false'`.
+   - `handle()` = `this.runner.run(this.clock, (now) => service.run(now))`, com
+     `runner = new JobRunner(<nome>)` (`common/scheduler/job-runner.ts`: flag `running`,
+     `job.finished` com contagens, `job.failed` só com o nome do erro, último run pelo `Clock`).
+4. `ScheduleModule.forRoot()` só se `SCHEDULER_ENABLED !== 'false'` (o boot de produção
+   recusa `false`).
 5. Testes `int-spec` chamando `run(now)`:
    - antes do limite, nada muda;
    - no limite, muda;
@@ -264,9 +264,9 @@ com a forma **real** do erro (ADR 007).
 1. Kind na união `NotificationKind`, com o nome da spec 6.8.
 2. Mapeamento em `notification-plan.ts`: paciente só com `contactEmail`; respeitar
    `notifyPatient`; T5b igual a T6.
-3. Template `notifications/domain/templates/<kind>.ts`:
+3. Entrada do kind em `TEMPLATES`, em `notifications/domain/templates/render-email.ts`:
    - `subject` constante;
-   - `render(data) → { subject, text, html }`, com HTML só via tag `html`;
+   - `body` em parágrafos; `renderEmail` monta `text` e `html` (HTML só via tag `html`);
    - datas com `formatClinicDateTime`;
    - nunca `notes`; texto da dentista (justificativa) só escapado.
 4. Unit:
@@ -481,7 +481,7 @@ Notas para os critérios difíceis:
   - `makeService({ durationMinutes, active })`;
   - `makeAppointment({ status, startAt, durationMinutes, createdAt, closedAt, source, contactEmail })`;
   - `makeBlock()`, `makeHolidayOverride()`, `makeNotification({ kind, status, createdAt })`.
-- `test/support/app.ts`: `createTestApp({ clock, captcha?, emailSender? })` aplica
+- `test/support/app.ts`: `createTestApp({ clock, captcha?, email? })` aplica
   `configureApp` e troca `CLOCK`, `CaptchaVerifier` (`'test-pass'` passa) e `EmailSender`
   (`fake` com `sent[]`, `failNext(n)`). `loginAsDentist(app)` devolve cookies.
 
@@ -635,17 +635,32 @@ só o lint, que no CI não leva `--fix`.
 - [ ] Justificativa de recusa ≤ 500 e escapada na tela.
 
 **Fatia 4**
-- [ ] Assunto fixo; HTML escapado (nome, justificativa); texto puro; nada de dado do
+- [x] Assunto fixo; HTML escapado (nome, justificativa); texto puro; nada de dado do
       usuário em cabeçalho (CA-4.13, CA-4.15, CA-4.19).
-- [ ] E-mail ao paciente sem `notes`.
-- [ ] `lastError` e logs de envio sem endereço nem corpo.
-- [ ] `EMAIL_SENDER=provider` obrigatório em produção; chave só em env.
-- [ ] Link da dentista sem token; login com `?next=` validado como em
+- [x] E-mail ao paciente sem `notes`.
+- [x] `lastError` e logs de envio sem endereço nem corpo.
+- [x] `EMAIL_SENDER=provider` obrigatório em produção; chave só em env.
+- [x] Link da dentista sem token; login com `?next=` validado como em
       `getSafeRedirectPath`.
 - [ ] Portão de go-live (spec 8):
+  - [ ] provedor de e-mail escolhido (ADR 027 ainda "Proposta"; o adaptador `provider` é
+        simulado, no formato da Resend, e nunca falou com a API real), conta criada, chave
+        em `EMAIL_PROVIDER_API_KEY` e um envio real conferido em homologação, inclusive a
+        aparência do e-mail nos clientes usados;
+  - [ ] domínio `draeloisapaiva.com.br` registrado, com `agenda.`, a API e `envio.` no DNS;
+  - [ ] variáveis de e-mail de produção com valores reais: `EMAIL_SENDER=provider`,
+        `EMAIL_PROVIDER_API_KEY`, `MAIL_FROM`, `MAIL_REPLY_TO`,
+        `DENTIST_NOTIFICATION_EMAIL`, `WEB_BASE_URL`, `CLINIC_NAME`, `CLINIC_ADDRESS`,
+        `CLINIC_PHONE`. O boot recusa ausência, `@example.com` e `localhost`, mas **não**
+        percebe nome, endereço ou telefone de exemplo: conferir a olho;
+  - [ ] textos dos e-mails (`render-email.ts`) revisados pela cliente, inclusive se o de
+        pedido recebido deve citar o cancelamento automático das 24h;
+  - [ ] decidir sobre e-mail desatualizado em retentativa (ADR 040, proposta RN-65);
+  - [ ] botão "Agendar consulta" do site institucional apontando para `agenda.`;
   - [ ] `COOKIE_DOMAIN` no set **e** no clear, testado nos subdomínios reais;
   - [ ] `CORS_ORIGIN` com uma origem;
-  - [ ] SPF/DKIM/DMARC de `envio.` (CA-4.14);
+  - [ ] SPF/DKIM/DMARC de `envio.` configurados e validados num envio real (CA-4.14,
+        manual);
   - [ ] captcha de produção;
   - [ ] aviso de privacidade publicado;
   - [ ] `trust proxy` conferido na hospedagem real: `configureApp` confia em **um** salto
@@ -662,11 +677,11 @@ só o lint, que no CI não leva `--fix`.
   - [ ] riscos aceitos na fatia 3 reavaliados: `40P01` teórico (editar contato e
         concluído/falta sem `lockSchedule`, arquitetura 2.8); expurgo segurando o lock da
         agenda por mais de 10 s faz uma escrita simultânea falhar com 500;
-  - [ ] boot de produção recusar `SCHEDULER_ENABLED=false` (sem os jobs não rodam os prazos
+  - [x] boot de produção recusar `SCHEDULER_ENABLED=false` (sem os jobs não rodam os prazos
         nem o expurgo da RN-70);
-  - [ ] `TURNSTILE_SECRET_KEY` usada sem espaços nas bordas: o boot apara o valor, o
+  - [x] `TURNSTILE_SECRET_KEY` usada sem espaços nas bordas: o boot apara o valor, o
         verificador não, e um `\r` no `.env` recusaria todo pedido;
-  - [ ] corpo JSON muito aninhado responde 4xx, não 500;
+  - [x] corpo JSON muito aninhado responde 4xx, não 500;
   - [ ] honeypot distinguível por quem comparar respostas, e a recusa da RN-16 por tempo:
         aceitar ou corrigir;
   - [ ] processo que não dorme.
@@ -727,7 +742,8 @@ só o lint, que no CI não leva `--fix`.
 - Depois de mudar o schema sem `migrate dev`: `pnpm --filter api exec prisma generate`.
 - Texto com byte nulo ou surrogate solto não grava no Postgres e virava 500: o
   `StorableBodyPipe` (ADR 039) cobre o **corpo**; query e parâmetro de rota não passam por
-  ele.
+  ele. O mesmo pipe recusa corpo com mais de 32 níveis (estourava a pilha no
+  class-transformer).
 - Transação que muda intervalo (aprovar com duração maior, remarcar) sem `lockSchedule` dá
   `40P01` contra outra escrita no mesmo trecho (ADR 025, emenda).
 

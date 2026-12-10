@@ -99,3 +99,13 @@ export function localDateToDbDate(date: LocalDate): Date {
 export function dbDateToLocalDate(d: Date): LocalDate {
   return DateTime.fromJSDate(d, { zone: 'utc' }).toFormat('yyyy-MM-dd');
 }
+
+/** "segunda-feira, 9 de novembro, 08:00" (CA-4.15). */
+export function formatClinicDateTime(
+  instant: Date,
+  tz: string = CLINIC_TIME_ZONE,
+): string {
+  return DateTime.fromJSDate(instant, { zone: tz })
+    .setLocale('pt-BR')
+    .toFormat("cccc, d 'de' LLLL, HH:mm");
+}

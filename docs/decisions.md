@@ -1209,9 +1209,51 @@ públicas.
 `VALIDATION_FAILED` com os nomes dos campos de topo, nunca os valores. Exceção: o token de
 cancelamento, que continua respondendo 404 `INVALID_LINK` (CA-3.20).
 
-**Consequências:** cobre só o corpo; query string, parâmetros de rota e um corpo muito
-aninhado sem texto inválido (ainda pode dar 500) ficam como dívida a conferir no fechamento
-da fatia.
+**Consequências:** cobre só o corpo; query string e parâmetros de rota ficam como dívida a
+conferir.
+
+**Emenda (fatia 4, 2026-12-09):** o mesmo pipe recusa com 400 `VALIDATION_FAILED` corpo com
+mais de 32 níveis de aninhamento (antes dava 500), inclusive nos DTOs que aceitam texto não
+gravável.
+
+---
+
+## 040 — `NotificationsModule`: outbox, descarte no envio e configuração no boot (fatia 4)
+
+**Data:** 2026-12-09
+**Status:** Aceita (orquestrador, 2026-12-09; o usuário pode rever).
+
+**Contexto:** a fatia 4 criou o módulo previsto na ADR 003, com o mecanismo da ADR 027 e a
+porta de leitura da ADR 028. Ao implementar, ficaram decisões que nenhuma delas fixava. A
+escolha do provedor de e-mail **não** faz parte desta ADR: a 027 continua "Proposta" e o
+adaptador `provider` é simulado (formato da API da Resend, testado só com `fetch` falso).
+
+**Decisão** (detalhe na arquitetura §2.10):
+- O `NotificationsModule` ouve `appointment.*`, é o único que lê e escreve `Notification`
+  (`NotificationRepository`) e só importa `scheduling/contracts/**` (lint; a exceção é o
+  `notifications.module.ts`, que importa o `SchedulingModule`). `GET /ops/status`,
+  autenticado, mora nele.
+- O listener nunca rejeita: falha ao enfileirar loga `notification.enqueue_failed` com o id
+  e o nome do erro. A transição já foi gravada.
+- Linha que não deve mais sair (agendamento sem e-mail, lembrete vencido ou de horário
+  antigo) vira `SENT` com `lastError = 'SKIPPED_STALE'`, sem migration de status novo. Ela
+  não conta como "e-mail com o horário já enviado" na RN-63, então não bloqueia o lembrete.
+- `EMAIL_CONFIG` é lida no boot em todo ambiente. Em produção o boot recusa
+  `EMAIL_SENDER` diferente de `provider`, falta da chave, variável de e-mail ausente e valor
+  de exemplo (arquitetura §9).
+- Os templates ficam num arquivo só (`domain/templates/render-email.ts`), uma entrada por
+  tipo.
+
+**Alternativas rejeitadas:** status `SKIPPED` no enum (migration só para um rótulo que hoje
+ninguém consulta em separado); um arquivo por template (doze arquivos de poucas linhas);
+validar a configuração só em produção (o erro apareceria no primeiro envio, e não no boot).
+
+**Consequências:** entrega pelo menos uma vez (ADR 027), também quando o banco falha depois
+do envio. Quem contar `SENT` como "entregue" precisa excluir `SKIPPED_STALE`. Limitação
+aberta, que depende de regra nova na spec (proposta: RN-65): um e-mail que não é lembrete e
+está em retentativa sai mesmo que o agendamento já tenha mudado (ex.: "confirmada" depois de
+um cancelamento, numa janela de cerca de 81 minutos com o provedor fora do ar). O último run
+dos jobs no `/ops/status` fica em memória e zera no restart.
 
 ---
 
@@ -1258,3 +1300,4 @@ da fatia.
 | 037 | Log HTTP sem cookies de sessão nem IP; campos da lista de afetados do bloqueio | Segurança/LGPD |
 | 038 | `AppointmentEvent.seq` ordena a trilha de auditoria | Dados |
 | 039 | Byte nulo e surrogate solto no corpo → 400 na borda | Backend/Segurança |
+| 040 | `NotificationsModule`: dono da outbox, descarte `SKIPPED_STALE`, configuração de e-mail validada no boot | Backend |

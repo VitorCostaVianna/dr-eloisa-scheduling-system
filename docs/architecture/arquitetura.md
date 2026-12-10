@@ -156,6 +156,7 @@ apps/api/src/
       json-only.middleware.ts     # CSRF por Content-Type (spec 10.1)
     scheduler/
       scheduler-imports.ts        # ScheduleModule só se SCHEDULER_ENABLED !== 'false' (2.9)
+      job-runner.ts               # flag running + log do desfecho (2.9), usado pelos dois módulos
     validation/                   # NoControlChars, IsLocalDate (ano 1..9998), IsIsoInstant, assertLocalRange(from, to, maxDays),
                                   #   StorableBodyPipe (ADR 039)
   scheduling/
@@ -190,9 +191,9 @@ apps/api/src/
       patient-cancellation.service.ts  # lookup, T5, T5b, T10
       approval-deadline.sweeper.ts     # T6, T8
       appointment-purge.service.ts     # T14
-      appointment-reader.service.ts    # implementa contracts/appointment-reader.ts
       professional-context.service.ts  # User -> Professional (spec 7)
     infra/
+      prisma-appointment-reader.ts    # implementa contracts/appointment-reader.ts
       appointment.repository.ts, schedule.repository.ts, patient.repository.ts,
       procedure.repository.ts, holiday-override.repository.ts
       appointment-read.repository.ts  # leitura mínima da fatia 1 (calendário/disponibilidade); a fatia 2 decide se vira a porta AppointmentReader (ADR-C 8) ou é absorvido por appointment.repository.ts
@@ -203,22 +204,28 @@ apps/api/src/
       dto/                        # class-validator (ADR 013)
       presenters/                 # nunca devolver linha do Prisma
     jobs/
-      job-runner.ts               # flag running + log do desfecho (2.9)
       approval-deadline.job.ts    # a cada 5 min
       purge.job.ts                # diário 03:00 local
   notifications/
     notifications.module.ts
     domain/
+      notification-kind.ts        # os 12 tipos e isDentistKind()
       reminder-schedule.ts        # reminderDueAt(), isReminderDue() (RN-62, RN-63)
       notification-plan.ts        # evento -> kinds (RN-60, RN-61, coluna E-mail de T1..T14)
       retry-policy.ts             # backoff, 5 tentativas
-      templates/                  # render(data) -> { subject, text, html }
+      templates/
+        render-email.ts           # renderEmail(kind, data) -> { subject, text, html }
         html.ts                   # tagged template que escapa por padrão
     application/
       appointment-events.listener.ts
       reminder-planner.service.ts
+      check-reminder-due.ts       # RN-63 com o estado atual (planejar e enviar)
       notification-dispatcher.service.ts
+      ops-status.service.ts       # contagens para o GET /ops/status (11)
+    http/
+      ops-status.controller.ts    # autenticado
     infra/
+      email-config.ts             # loadEmailConfig(env), fail-closed em produção (9)
       email-sender.ts             # porta EmailSender (spec 9.6)
       provider.email-sender.ts    # produção (API HTTP do provedor)
       mailpit.email-sender.ts     # dev (API HTTP do Mailpit)
@@ -374,7 +381,7 @@ a cada resposta; sem ela, a frase termina em "por telefone.".
 
 | HTTP | `code` | Quando | `details` | Ref. |
 |---|---|---|---|---|
-| 400 | `VALIDATION_FAILED` | DTO inválido, texto que o banco não grava (ADR 039; inclui campo extra como `phone` na edição de contato), intervalo > 31 dias, data inválida, justificativa > 500 | `{ fields: string[] }` (nomes, nunca valores) | RN-11, CA-1.21, CA-2.21, CA-3.3, CA-3.27 |
+| 400 | `VALIDATION_FAILED` | DTO inválido, corpo JSON com mais de 32 níveis, texto que o banco não grava (ADR 039; inclui campo extra como `phone` na edição de contato), intervalo > 31 dias, data inválida, justificativa > 500 | `{ fields: string[] }` (nomes, nunca valores) | RN-11, CA-1.21, CA-2.21, CA-3.3, CA-3.27 |
 | 401 | (guard) | Sem sessão | — | CA-1.22 |
 | 404 | `NOT_FOUND` | Id inexistente (painel) | — | — |
 | 404 | `INVALID_LINK` | Token inexistente, malformado ou expurgado; mesmo corpo e caminho de código | — | CA-3.20 |
@@ -411,7 +418,8 @@ tabela e loga só 5xx, com `err.name` e sem a `message` do Prisma, que pode cont
   - `@IsLocalDate()` valida `YYYY-MM-DD`;
   - `@IsIsoInstant()` exige ISO 8601 com `Z` ou offset.
 - **Normalização** (trim, E.164, e-mail minúsculo) acontece no caso de uso, com funções de
-  `domain/`, e não em `@Transform`.
+  `domain/`, e não em `@Transform`. O limite do nome é medido depois do trim
+  (`@IsTrimmedName()`, nos DTOs de pedido público, marcação direta, contato e paciente).
 - **Front:** Zod (já no `shared-types`) só para dar feedback nos formulários.
 - **Constantes no `shared-types`:**
   - `PROCEDURE_DURATIONS = [30, 60, 90]` (RN-05);
@@ -547,7 +555,8 @@ um teste descartável de import antes de instalar.
 | `notification-dispatch` (fatia 4) | a cada 1 min | Reserva e envia (2.10) | Reserva com prazo |
 
 - `ScheduleModule.forRoot()` só entra no `AppModule` se `SCHEDULER_ENABLED !== 'false'`
-  (`false` no `.env.test`; os testes chamam `run(now)` direto).
+  (`false` no `.env.test`; os testes chamam `run(now)` direto). Em produção o boot recusa
+  `false`.
 - Classe de job fina: o cron chama `service.run(this.clock.now())`. As expressões de 5 e
   15 min ficam em UTC; o do expurgo usa `timeZone`.
 - Execução sobreposta no mesmo processo: flag `running` na classe (ou `waitForCompletion`,
@@ -555,7 +564,7 @@ um teste descartável de import antes de instalar.
 - Mais de uma instância: correto por construção, só repete trabalho (spec 9.3).
 - Todo job loga `job.finished` com `job`, `durationMs` e contagens (`cancelled`,
   `expired`, `purgedAppointments`, `purgedPatients`, `planned`, `sent`, `failed`), sem PII.
-  O último run fica em memória para o `/ops/status` (fatia 4, junto com a rota).
+  O último run (hora do `Clock`) fica em memória para o `/ops/status`.
 - Execução que falha loga `job.failed` (`job`, `durationMs`, `error` = só o nome do erro), sem
   `job.finished`, e não propaga: a próxima rodada tenta de novo. No job de prazo, a falha de
   uma linha loga `job.row_failed` (`appointmentId`, nome do erro) e conta em `failed`.
@@ -585,7 +594,7 @@ sequenceDiagram
     end
 ```
 
-- **Plano** (`notification-plan.ts`, puro): `(evento, snapshot) → kinds[]`, cobrindo a
+- **Plano** (`notification-plan.ts`, puro): `(evento, temEmailDoPaciente) → kinds[]`, cobrindo a
   coluna "E-mail" de T1–T14 e as RN-60/61/37. Kinds com os nomes da spec 6.8:
 
   | Evento | Kinds |
@@ -608,11 +617,11 @@ sequenceDiagram
 - **Lembrete (RN-63)** no `reminder-planner`. `scheduleEmailAfterDue` é uma consulta à
   própria `Notification` pelo índice `(appointmentId, kind, createdAt)`: existe
   `confirmed`/`direct_booking`/`rescheduled` com `createdAt ≥ dueAt` e status `PENDING` ou
-  `SENT`? Um `FAILED` não conta (CA-4.18). Por isso `Notification.createdAt` é gravado com o
+  `SENT`? Um `FAILED` não conta (CA-4.18). Linha descartada sem envio (`SKIPPED_STALE`) também não. Por isso `Notification.createdAt` é gravado com o
   `Clock`, nunca com o default do banco. `confirmedAt` não participa (spec 6.4).
 - **Reserva (lease):**
-  `UPDATE "Notification" SET "nextAttemptAt" = $now + interval '5 minutes', attempts = attempts + 1 WHERE id IN (SELECT id FROM "Notification" WHERE status = 'PENDING' AND "nextAttemptAt" <= $now ORDER BY "nextAttemptAt" LIMIT 20 FOR UPDATE SKIP LOCKED) RETURNING id`
-  (`$queryRaw` com template tag).
+  `WITH due AS (SELECT id FROM "Notification" WHERE status = 'PENDING' AND "nextAttemptAt" <= $now ORDER BY "nextAttemptAt" LIMIT 20 FOR UPDATE SKIP LOCKED) UPDATE "Notification" n SET "nextAttemptAt" = $now + 5 min, attempts = n.attempts + 1 FROM due WHERE n.id = due.id RETURNING …`
+  (`$queryRaw` com template tag; a CTE garante que o `LIMIT` seja avaliado uma vez só).
 - **Backoff:** 1, 5, 15 e 60 min; a 5ª falha vira `FAILED`. `lastError` guarda só o nome do
   erro e o status HTTP do provedor.
 - **Entrega pelo menos uma vez.** Uma queda entre o aceite do provedor e a gravação de
@@ -620,8 +629,11 @@ sequenceDiagram
   header `Idempotency-Key`), mandar `Notification.id`.
 - **Revalidação no envio:** o `reminder` só sai se `isReminderDue` continuar verdadeiro e o
   `startAt` ainda bater com a chave. Senão a linha vira `SENT` com
-  `lastError = 'SKIPPED_STALE'`. Agendamento expurgado: a linha some junto (cascade).
-- **Porta `EmailSender`** (spec 9.6, CA-4.20): `send({ to, subject, text, html, replyTo })`.
+  `lastError = 'SKIPPED_STALE'`. Agendamento expurgado: a linha some junto (cascade). O mesmo
+  descarte vale para qualquer e-mail de paciente cujo agendamento ficou sem `contactEmail`.
+- **Porta `EmailSender`** (spec 9.6, CA-4.20):
+  `send({ to, subject, text, html, replyTo, idempotencyKey })`. Falha ou 10 s sem resposta
+  rejeitam com `EmailSendError(status | null)`, sem dado do e-mail.
   Adaptadores:
   - `provider` (produção): `fetch` na API HTTP do provedor, sem SDK se for um POST JSON;
   - `mailpit` (dev): `POST {MAILPIT_URL}/api/v1/send`, a API HTTP de envio do Mailpit,
@@ -630,7 +642,8 @@ sequenceDiagram
 
   `EMAIL_SENDER=provider|mailpit|fake`; em produção, qualquer coisa diferente de
   `provider` derruba o boot.
-- **Templates:** funções puras em `notifications/domain/templates/<kind>.ts`. O `html` é
+- **Templates:** funções puras em `notifications/domain/templates/render-email.ts`, uma
+  entrada por kind. O `html` é
   montado com a tag `html\`…\``, que escapa toda interpolação (CA-4.13). Assunto fixo
   (RN-64). Datas com `formatClinicDateTime()` (CA-4.15). Nunca `notes`; a justificativa da
   dentista entra escapada (RN-64). Sem biblioteca de template.
@@ -757,6 +770,11 @@ apps/web/src/app/
   (`src/lib/api-server.ts`, com `import 'server-only'`), que encaminha o cookie como o
   `getCurrentUser()` já faz e redireciona para `/login` em 401. Em produção, o cookie com
   `Domain=agenda.draeloisapaiva.com.br` chega à web e é repassado para `api.agenda.`.
+- **Sessão no layout do painel:** `getCurrentUser()` (`src/lib/auth.ts`) consulta
+  `/auth/me` e redireciona para `/login` quando a API recusa a sessão (401, 403). Devolve
+  `null` em 429 e 5xx: não deu para conferir a sessão, então a página segue sem deslogar, e
+  as leituras de dados dela continuam exigindo a sessão na API. Quem usar o retorno precisa
+  tratar o `null`.
 - **Mutação no painel:** o Client Component chama `apiFetch` (existe, faz refresh em 401)
   e depois `router.refresh()`.
 - **Sem Server Actions:** seriam um segundo caminho de autenticação ao lado do
@@ -1198,7 +1216,7 @@ flowchart LR
 | `CORS_ORIGIN` | api | `http://localhost:3000` | `https://agenda.draeloisapaiva.com.br` | existe |
 | `COOKIE_DOMAIN` | api | (ausente → host-only) | `agenda.draeloisapaiva.com.br` | spec 9.9; set **e** clear |
 | `WEB_BASE_URL` | api | `http://localhost:3000` | `https://agenda.draeloisapaiva.com.br` | links nos e-mails |
-| `SCHEDULER_ENABLED` | api | `true` (`false` no `.env.test`) | `true` | 2.9 |
+| `SCHEDULER_ENABLED` | api | `true` (`false` no `.env.test`) | `true` | 2.9; o boot recusa `false` em produção |
 | `TURNSTILE_SECRET_KEY` | api | chave de teste da Cloudflare | segredo real | fail-closed em produção; o boot recusa ausência e as chaves de teste |
 | `EMAIL_SENDER` | api | `mailpit` (`fake` no `.env.test`) | `provider` | 2.10 |
 | `MAILPIT_URL` | api | `http://localhost:8025` | — | |
@@ -1208,6 +1226,11 @@ flowchart LR
 | `CLINIC_NAME` · `CLINIC_PHONE` · `CLINIC_ADDRESS` | api | exemplo | reais | e-mails (RN-64) e mensagem da RN-18; sem `CLINIC_PHONE` o boot de produção falha |
 | `NEXT_PUBLIC_API_URL` | web | `http://localhost:3001` | `https://api.agenda.draeloisapaiva.com.br` | existe |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | web | chave de teste | chave real | |
+
+Fail-closed em produção: o boot recusa `MAIL_FROM`, `MAIL_REPLY_TO`,
+`DENTIST_NOTIFICATION_EMAIL`, `WEB_BASE_URL`, `CLINIC_NAME` ou `CLINIC_ADDRESS` ausentes ou em
+branco, e também valores de exemplo (endereço `@example.com`; `WEB_BASE_URL` com `localhost` ou
+`127.0.0.1`). A mensagem cita só o nome da variável.
 
 O fuso é constante de código, não env var.
 
@@ -1233,7 +1256,7 @@ qualquer `*.draeloisapaiva.com.br`.
 | Logs estruturados | `nestjs-pino` (existe); `new Logger(Classe.name)` | stdout da hospedagem |
 | Vida dos jobs | `job.finished` com contagens; último run em memória | `GET /ops/status` |
 | Expurgo | contagens de agendamentos e pacientes apagados por run | idem |
-| E-mail com falha | `Notification` `FAILED`; log `notification.failed` com `kind` e `id` | `/ops/status`, aviso no painel |
+| E-mail com falha | `Notification` `FAILED`; log `notification.send_failed` (`notificationId`, `kind`, `attempts`, `status`, `error`) a cada tentativa; `notification.enqueue_failed` se nem a linha foi gravada | `/ops/status`, aviso no painel |
 | Fila parada | idade da `PENDING` mais antiga | `/ops/status` |
 | 5xx | filtro global com `err.name`, rota e id da requisição | stdout |
 | Auditoria | `AppointmentEvent` (7 dias para encerrados — spec 9.8) | psql |

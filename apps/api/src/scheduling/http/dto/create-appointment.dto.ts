@@ -5,21 +5,16 @@ import {
   IsOptional,
   IsString,
   IsUUID,
-  Length,
   MaxLength,
 } from 'class-validator';
-import {
-  EMAIL_MAX,
-  NAME_MAX,
-  NAME_MIN,
-  NOTES_MAX,
-} from '@sistema-agendamento/shared-types';
+import { EMAIL_MAX, NOTES_MAX } from '@sistema-agendamento/shared-types';
 import { IsIsoInstant } from '../../../common/validation/is-iso-instant';
 import {
   NoControlChars,
   NoControlCharsExceptLineBreaks,
 } from '../../../common/validation/no-control-chars';
 import { IsBrPhone } from './is-br-phone.validator';
+import { IsTrimmedName } from './is-trimmed-name.validator';
 
 // Sem professionalId/status/source: forbidNonWhitelisted devolve 400. A regra de duração
 // (15..480) é do domínio (422), não da borda. `notes` aceita quebra de linha (Decisão 3).
@@ -39,9 +34,8 @@ export class CreateAppointmentDto {
   @IsNumber({ allowNaN: false, allowInfinity: false })
   durationMinutes?: number;
 
-  // Após trim o caso de uso revalida.
   @IsString()
-  @Length(NAME_MIN, NAME_MAX)
+  @IsTrimmedName()
   @NoControlChars()
   name: string;
 

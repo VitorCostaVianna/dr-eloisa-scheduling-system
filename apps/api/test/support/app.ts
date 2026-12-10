@@ -5,6 +5,8 @@ import request from 'supertest';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/common/configure-app';
 import { CLOCK } from '../../src/common/time/clock';
+import { EMAIL_SENDER } from '../../src/notifications/infra/email-sender';
+import { FakeEmailSender } from '../../src/notifications/infra/fake.email-sender';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import {
   CAPTCHA_VERIFIER,
@@ -18,26 +20,32 @@ export interface TestApp {
   prisma: PrismaService;
   clock: FixedClock;
   captcha: CaptchaVerifier;
+  /** O `EmailSender` da app: `sent[]` e `failNext(n)`. */
+  email: FakeEmailSender;
 }
 
 /**
- * App completa (mesmo `configureApp` da produção) com o relógio e o captcha trocados por
- * falsos. `throttlerStorage` troca o contador do rate limit (ver `ClockThrottlerStorage`).
+ * App completa (mesmo `configureApp` da produção) com o relógio, o captcha e o envio de
+ * e-mail trocados por falsos. `throttlerStorage` troca o contador do rate limit (ver `ClockThrottlerStorage`).
  */
 export async function createTestApp(
   opts: {
     clock?: FixedClock;
     captcha?: CaptchaVerifier;
     throttlerStorage?: ThrottlerStorage;
+    email?: FakeEmailSender;
   } = {},
 ): Promise<TestApp> {
   const clock = opts.clock ?? new FixedClock(BASE_NOW);
   const captcha = opts.captcha ?? new FakeCaptchaVerifier();
+  const email = opts.email ?? new FakeEmailSender();
   const builder = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(CLOCK)
     .useValue(clock)
     .overrideProvider(CAPTCHA_VERIFIER)
-    .useValue(captcha);
+    .useValue(captcha)
+    .overrideProvider(EMAIL_SENDER)
+    .useValue(email);
   if (opts.throttlerStorage) {
     builder.overrideProvider(ThrottlerStorage).useValue(opts.throttlerStorage);
   }
@@ -45,7 +53,7 @@ export async function createTestApp(
   const app = moduleRef.createNestApplication<NestExpressApplication>();
   configureApp(app);
   await app.init();
-  return { app, prisma: app.get(PrismaService), clock, captcha };
+  return { app, prisma: app.get(PrismaService), clock, captcha, email };
 }
 
 /** Só faz o POST /auth/login; quem cria o usuário é o teste. Devolve os Set-Cookie. */

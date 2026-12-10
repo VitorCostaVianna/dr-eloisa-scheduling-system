@@ -9,7 +9,7 @@ export interface CurrentUser {
   role: 'DENTIST' | 'STAFF';
 }
 
-/** `null` = a API recusou por excesso de requisições (429) e não deu para conferir a sessão. */
+/** `null` = não deu para conferir a sessão: limite de requisições (429) ou erro da API (5xx). */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const cookieStore = await cookies();
   const response = await fetch(`${API_URL}/auth/me`, {
@@ -17,9 +17,9 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     cache: 'no-store',
   });
 
-  // 429 não diz nada sobre a sessão: mandar para o login deslogaria quem está logado. A
-  // página segue, e as leituras de dados dela continuam exigindo a sessão na API.
-  if (response.status === 429) return null;
+  // 429 e 5xx não dizem nada sobre a sessão: mandar para o login deslogaria quem está
+  // logado. A página segue, e as leituras de dados dela continuam exigindo a sessão na API.
+  if (response.status === 429 || response.status >= 500) return null;
 
   if (!response.ok) {
     redirect('/login');

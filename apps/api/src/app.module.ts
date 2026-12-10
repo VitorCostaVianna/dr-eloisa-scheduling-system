@@ -10,6 +10,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
 import { TimeModule } from './common/time/time.module';
 import { SchedulingModule } from './scheduling/scheduling.module';
+import { NotificationsModule } from './notifications/notifications.module';
 
 @Module({
   imports: [
@@ -46,6 +47,7 @@ import { SchedulingModule } from './scheduling/scheduling.module';
     PrismaModule,
     AuthModule,
     SchedulingModule,
+    NotificationsModule,
   ],
   controllers: [AppController],
   providers: [

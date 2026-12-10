@@ -17,7 +17,7 @@ test.describe('[P] smoke da fundação do web', () => {
     // Quando tenta abrir o painel
     await page.goto('/dashboard');
     // Então
-    await expect(page).toHaveURL(/\/login$/);
+    await expect(page).toHaveURL(/\/login\?next=%2Fdashboard$/);
   });
 
   test('[P] depois do login a dentista cai em /dashboard/agenda', async ({ page }) => {
